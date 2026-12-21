@@ -1,36 +1,125 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Campus Notes
 
-## Getting Started
+صفحة بسيطة (عربي، RTL، من غير اسم) بتجمع مشاكل حقيقية بيقابلها طلبة الجامعة، وبتحفظها في Google Sheet.
 
-First, run the development server:
+Built with Next.js (App Router) + TypeScript + Tailwind CSS. No database: submissions go to `/api/submit`, which validates them and forwards them to a Google Apps Script web app that appends a row to a sheet.
+
+## Run locally
 
 ```bash
+npm install
+cp .env.example .env.local   # then paste your Apps Script URL
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Connect Google Sheets (≈5 minutes)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+1. Create a new Google Sheet (e.g. "Campus Notes").
+2. In the sheet: **Extensions → Apps Script**.
+3. Delete everything in `Code.gs`, paste the full contents of [`apps-script/Code.gs`](apps-script/Code.gs), and click Save (disk icon). See **Copying the script** below.
+4. Click **Deploy → New deployment**.
+   - Gear icon → **Web app**
+   - **Execute as:** Me
+   - **Who has access:** Anyone
+   - Click **Deploy** and authorize when asked (Advanced → Go to project → Allow).
+5. Copy the **Web app URL** (ends with `/exec`) and put it in `.env.local`:
+   ```
+   GOOGLE_SHEET_WEBHOOK_URL=https://script.google.com/macros/s/XXXX/exec
+   ```
+6. Restart `npm run dev`, submit a test note, and check the sheet.
 
-## Learn More
+> If you edit the script later, use **Deploy → Manage deployments → Edit → Version: New version**, otherwise the old code keeps running at the same URL.
 
-To learn more about Next.js, take a look at the following resources:
+### Copying the script
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+The easiest way: open `apps-script/Code.gs` in your editor, select all (Ctrl+A), copy, and paste into the Apps Script editor.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+If you copy from the block below instead, copy **only the code inside it**: the first line must be `// Campus Notes - Google Sheets webhook`. Don't include the fence lines (````javascript` / `````) or the heading above it.
 
-## Deploy on Vercel
+**If you see `SyntaxError: Invalid or unexpected token line: 1`:** something that isn't code ended up at the top of `Code.gs` (usually a markdown line like `### ...`, or curly quotes added by a word processor or chat app). Delete everything in `Code.gs` and paste again from `apps-script/Code.gs`.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```javascript
+// Campus Notes - Google Sheets webhook
+// Paste this whole file into Code.gs (replace everything there).
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+var SHEET_NAME = "Responses";
+var HEADERS = ["timestamp", "category", "pain_point", "faculty", "frequency"];
+
+function doPost(e) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var data = JSON.parse(e.postData.contents);
+
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var sheet = ss.getSheetByName(SHEET_NAME);
+    if (!sheet) {
+      sheet = ss.insertSheet(SHEET_NAME);
+    }
+    if (sheet.getLastRow() === 0) {
+      sheet.appendRow(HEADERS);
+      sheet.setFrozenRows(1);
+      sheet.setRightToLeft(true);
+    }
+
+    sheet.appendRow([
+      data.timestamp ? new Date(data.timestamp) : new Date(),
+      safeText(data.category),
+      safeText(data.pain_point),
+      safeText(data.faculty),
+      Number(data.frequency) || ""
+    ]);
+
+    return jsonOut({ ok: true });
+  } catch (err) {
+    return jsonOut({ ok: false, error: String(err) });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function doGet() {
+  return jsonOut({ ok: true, status: "Campus Notes webhook is running" });
+}
+
+// Stop text that starts with = + - @ from being run as a spreadsheet formula.
+function safeText(value) {
+  var s = value === null || value === undefined ? "" : String(value);
+  if (/^[=+\-@]/.test(s)) {
+    return "'" + s;
+  }
+  return s;
+}
+
+function jsonOut(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+```
+
+## Deploy
+
+Works on any Next.js host (e.g. Vercel). Set `GOOGLE_SHEET_WEBHOOK_URL` in the host's environment variables.
+
+## Data collected
+
+Only: `category`, `pain_point`, `faculty` (optional), `frequency` (1–5), and a server `timestamp`. No names, emails, IPs, cookies, or analytics.
+
+## Project structure
+
+```
+app/
+  layout.tsx          IBM Plex Sans Arabic, lang="ar" dir="rtl"
+  page.tsx            Page shell
+  globals.css         Color tokens + step transition
+  api/submit/route.ts Validation + forward to Google Sheets
+apps-script/
+  Code.gs             Google Apps Script webhook (paste into your sheet)
+components/
+  NoteForm.tsx        Intro → 3 steps → confirmation
+lib/
+  options.ts          Categories, frequency labels, limits
+```
