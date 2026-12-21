@@ -1,3 +1,21 @@
+export const AGE_RANGES = ["أقل من 19", "19–20", "21–22", "23+"] as const;
+
+export const ACADEMIC_YEARS = [
+  "أولى",
+  "تانية",
+  "تالتة",
+  "رابعة / خامسة",
+  "خريج / دراسات عليا",
+] as const;
+
+export const FACULTY_TYPES = [
+  "هندسة وتقنية",
+  "طبية وصيدلة",
+  "تجارة وإدارة",
+  "حقوق وآداب",
+  "تانية",
+] as const;
+
 export const CATEGORIES = [
   "الدراسة والمذاكرة",
   "الشؤون والإجراءات",
@@ -6,6 +24,8 @@ export const CATEGORIES = [
   "الجداول والدكاترة",
   "حاجة تانية",
 ] as const;
+
+export const TIME_WASTED = ["أقل من ساعة", "1–3 ساعات", "4–7 ساعات", "أكتر من 7 ساعات"] as const;
 
 export const FREQUENCIES = [
   { value: 1, label: "نادراً" },
@@ -17,4 +37,11 @@ export const FREQUENCIES = [
 
 export const PAIN_MIN = 10;
 export const PAIN_MAX = 2000;
-export const FACULTY_MAX = 120;
+export const UNIVERSITY_MAX = 120;
+
+export function painLabel(score: number): string {
+  if (score <= 3) return "مضايقة خفيفة";
+  if (score <= 6) return "بتعطلني";
+  if (score <= 8) return "بتعصبني بجد";
+  return "مش قادر أستحملها";
+}

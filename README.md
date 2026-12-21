@@ -1,6 +1,6 @@
 # Campus Notes
 
-صفحة بسيطة (عربي، RTL، من غير اسم) بتجمع مشاكل حقيقية بيقابلها طلبة الجامعة، وبتحفظها في Google Sheet.
+Check-in سريع (عربي، RTL، من غير اسم) بيجمع مشاكل حقيقية بيقابلها طلبة الجامعة مع أرقام بسيطة عن تأثيرها، وبيحفظها في Google Sheet.
 
 Built with Next.js (App Router) + TypeScript + Tailwind CSS. No database: submissions go to `/api/submit`, which validates them and forwards them to a Google Apps Script web app that appends a row to a sheet.
 
@@ -32,6 +32,12 @@ Open http://localhost:3000.
 
 > If you edit the script later, use **Deploy → Manage deployments → Edit → Version: New version**, otherwise the old code keeps running at the same URL.
 
+### Upgrading from the first version
+
+The script now writes to a tab called **Check-ins** with 10 columns. If you set up the earlier version, paste the new `apps-script/Code.gs`, then **Deploy → Manage deployments → Edit (pencil) → Version: New version → Deploy**. The URL stays the same. Your old **Responses** tab is left untouched; you can delete it once you no longer need it.
+
+Until you redeploy, the old script keeps running and will write new submissions into the old 5-column layout with most of the new fields missing.
+
 ### Copying the script
 
 The easiest way: open `apps-script/Code.gs` in your editor, select all (Ctrl+A), copy, and paste into the Apps Script editor.
@@ -44,33 +50,49 @@ If you copy from the block below instead, copy **only the code inside it**: the 
 // Campus Notes - Google Sheets webhook
 // Paste this whole file into Code.gs (replace everything there).
 
-var SHEET_NAME = "Responses";
-var HEADERS = ["timestamp", "category", "pain_point", "faculty", "frequency"];
+var SHEET_NAME = "Check-ins";
+
+// Column order in the sheet. Each entry: [payload field, cell format]
+// "@" = plain text (so ranges like "19-20" never turn into dates), "0" = whole number.
+var COLUMNS = [
+  ["timestamp", "yyyy-mm-dd hh:mm:ss"],
+  ["age_range", "@"],
+  ["academic_year", "@"],
+  ["faculty_type", "@"],
+  ["university", "@"],
+  ["category", "@"],
+  ["pain_score", "0"],
+  ["time_wasted_hours", "@"],
+  ["frequency", "0"],
+  ["pain_point", "@"]
+];
 
 function doPost(e) {
   var lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
     var data = JSON.parse(e.postData.contents);
+    var sheet = getSheet();
 
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
-    var sheet = ss.getSheetByName(SHEET_NAME);
-    if (!sheet) {
-      sheet = ss.insertSheet(SHEET_NAME);
-    }
-    if (sheet.getLastRow() === 0) {
-      sheet.appendRow(HEADERS);
-      sheet.setFrozenRows(1);
-      sheet.setRightToLeft(true);
+    var values = [];
+    var formats = [];
+    for (var i = 0; i < COLUMNS.length; i++) {
+      var key = COLUMNS[i][0];
+      var format = COLUMNS[i][1];
+      formats.push(format);
+      if (key === "timestamp") {
+        values.push(data.timestamp ? new Date(data.timestamp) : new Date());
+      } else if (format === "0") {
+        var n = Number(data[key]);
+        values.push(isFinite(n) && data[key] !== "" && data[key] !== null ? n : "");
+      } else {
+        values.push(safeText(data[key]));
+      }
     }
 
-    sheet.appendRow([
-      data.timestamp ? new Date(data.timestamp) : new Date(),
-      safeText(data.category),
-      safeText(data.pain_point),
-      safeText(data.faculty),
-      Number(data.frequency) || ""
-    ]);
+    var range = sheet.getRange(sheet.getLastRow() + 1, 1, 1, COLUMNS.length);
+    range.setNumberFormats([formats]);
+    range.setValues([values]);
 
     return jsonOut({ ok: true });
   } catch (err) {
@@ -82,6 +104,25 @@ function doPost(e) {
 
 function doGet() {
   return jsonOut({ ok: true, status: "Campus Notes webhook is running" });
+}
+
+function getSheet() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(SHEET_NAME);
+  }
+  if (sheet.getLastRow() === 0) {
+    var headers = [];
+    for (var i = 0; i < COLUMNS.length; i++) {
+      headers.push(COLUMNS[i][0]);
+    }
+    sheet.appendRow(headers);
+    sheet.getRange(1, 1, 1, headers.length).setFontWeight("bold");
+    sheet.setFrozenRows(1);
+    sheet.setRightToLeft(true);
+  }
+  return sheet;
 }
 
 // Stop text that starts with = + - @ from being run as a spreadsheet formula.
@@ -106,7 +147,22 @@ Works on any Next.js host (e.g. Vercel). Set `GOOGLE_SHEET_WEBHOOK_URL` in the h
 
 ## Data collected
 
-Only: `category`, `pain_point`, `faculty` (optional), `frequency` (1–5), and a server `timestamp`. No names, emails, IPs, cookies, or analytics.
+One row per check-in, in this column order:
+
+| Column | Values |
+| --- | --- |
+| `timestamp` | Server time (ISO), set by `/api/submit` |
+| `age_range` | أقل من 19 · 19–20 · 21–22 · 23+ |
+| `academic_year` | أولى · تانية · تالتة · رابعة / خامسة · خريج / دراسات عليا |
+| `faculty_type` | هندسة وتقنية · طبية وصيدلة · تجارة وإدارة · حقوق وآداب · تانية |
+| `university` | Free text, optional (max 120 chars) |
+| `category` | الدراسة والمذاكرة · الشؤون والإجراءات · المواصلات · التيمات والمشاريع · الجداول والدكاترة · حاجة تانية |
+| `pain_score` | Whole number 1–10 |
+| `time_wasted_hours` | أقل من ساعة · 1–3 ساعات · 4–7 ساعات · أكتر من 7 ساعات |
+| `frequency` | Whole number 1–5 (1 = نادراً, 5 = كل يوم) |
+| `pain_point` | Free text, 10–2000 chars |
+
+The API rejects any value not in these lists. No names, emails, IPs, cookies, or analytics are collected.
 
 ## Project structure
 
@@ -114,12 +170,14 @@ Only: `category`, `pain_point`, `faculty` (optional), `frequency` (1–5), and a
 app/
   layout.tsx          IBM Plex Sans Arabic, lang="ar" dir="rtl"
   page.tsx            Page shell
-  globals.css         Color tokens + step transition
+  globals.css         Color tokens, step transitions, slider styles
   api/submit/route.ts Validation + forward to Google Sheets
 apps-script/
   Code.gs             Google Apps Script webhook (paste into your sheet)
 components/
-  NoteForm.tsx        Intro → 3 steps → confirmation
+  CheckIn.tsx         Intro → 4 steps → confirmation
+  Host.tsx            The "host" line at the top of the card
 lib/
-  options.ts          Categories, frequency labels, limits
+  options.ts          All answer options, limits, pain-score labels
+  host.ts             The host's lines and story placeholders
 ```
