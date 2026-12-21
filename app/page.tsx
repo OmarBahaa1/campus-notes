@@ -17,6 +17,9 @@ export default function Home() {
         </div>
       </header>
       <CheckIn />
+      <footer className="mt-5 text-center text-[11px] tracking-wide text-muted/60" dir="ltr">
+        Built by Omar Bahaa
+      </footer>
     </main>
   );
 }
