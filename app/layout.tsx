@@ -9,9 +9,37 @@ const plexArabic = IBM_Plex_Sans_Arabic({
   display: "swap",
 });
 
+const TITLE = "Campus Notes — إيه أكتر حاجة مضايقاك في الجامعة؟";
+const DESCRIPTION =
+  "فضفضة سريعة ومجهولة تماماً في أقل من دقيقة — اختيارات بالضغط وسطرين تحكي فيهم اللي بيحصل.";
+
+// Absolute base for OG/Twitter image URLs. Vercel sets VERCEL_PROJECT_PRODUCTION_URL
+// (host only, no protocol); NEXT_PUBLIC_SITE_URL overrides it, e.g. for a custom domain.
+function siteUrl() {
+  if (process.env.NEXT_PUBLIC_SITE_URL) return process.env.NEXT_PUBLIC_SITE_URL;
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+  }
+  return `http://localhost:${process.env.PORT ?? 3000}`;
+}
+
 export const metadata: Metadata = {
-  title: "Campus Notes",
-  description: "قولنا حاجة واحدة بتضايقك في حياتك الجامعية. من غير اسم.",
+  metadataBase: new URL(siteUrl()),
+  title: TITLE,
+  description: DESCRIPTION,
+  openGraph: {
+    title: TITLE,
+    description: DESCRIPTION,
+    siteName: "Campus Notes",
+    locale: "ar_EG",
+    type: "website",
+    url: "/",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: TITLE,
+    description: DESCRIPTION,
+  },
 };
 
 export const viewport: Viewport = {
