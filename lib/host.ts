@@ -2,8 +2,6 @@
 // Every line must be reachable from HOST_LINES (bottom of file): the bubble uses
 // that list to reserve space for the longest one.
 
-export const HOST_NAME = "صاحبك في الكلية";
-
 export const HOST_DEFAULT = {
   intro: "أهلاً! احكيلي، ومحدش هيعرف إنت مين.",
   profile: "كام حاجة عنك الأول. الاسم مش مطلوب.",
@@ -75,12 +73,19 @@ export function painLine(score: number): string {
   return PAIN_LINES.low;
 }
 
-export const TIME_LINES: Record<string, string> = {
-  "أقل من ساعة": "مش كتير، بس بيتجمّع.",
-  "1–3 ساعات": "يعني محاضرة كاملة كل أسبوع.",
-  "4–7 ساعات": "ده يوم مذاكرة كامل كل أسبوع.",
-  "أكتر من 7 ساعات": "ده يوم كامل بيروح كل أسبوع.",
+const IMPACT_LINES: Record<string, string> = {
+  "أقل من ساعة في اليوم": "مش كتير، بس كل يوم بيتجمّع.",
+  "من ساعة لـ 3 ساعات في اليوم": "يعني محاضرتين رايحين كل يوم.",
+  "بيضيع نص اليوم أو أكتر": "نص اليوم؟ ده كتير بجد.",
+  "مش وقت بس — بيسحب طاقتي وأعصابي": "دي أصعب من الوقت نفسه.",
+  "مأثر على مذاكرتي ودرجاتي": "لا، كده الموضوع بقى جد.",
 };
+
+/** Reaction to the latest pick on the impact chips. */
+export function impactReaction(picked: readonly string[], problemCount: number): string {
+  const latest = picked.at(-1);
+  return latest ? IMPACT_LINES[latest] : impactLine(problemCount);
+}
 
 export const FREQUENCY_LINES: Record<number, string> = {
   1: "مش كتير، بس لما بتيجي بتعكنن.",
@@ -101,6 +106,6 @@ export const HOST_LINES: readonly string[] = [
   IMPACT_MANY,
   STORY_MANY,
   ...Object.values(PAIN_LINES),
-  ...Object.values(TIME_LINES),
+  ...Object.values(IMPACT_LINES),
   ...Object.values(FREQUENCY_LINES),
 ];

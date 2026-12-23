@@ -21,12 +21,13 @@ export function Primary({
   );
 }
 
-export function Back({ onClick }: { onClick: () => void }) {
+export function Back({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`h-12 rounded-xl border border-line bg-white px-5 text-sm text-muted shadow-[0_3px_0_0_var(--color-line)] ${SPRING} hover:text-ink active:translate-y-[2px] active:shadow-[0_1px_0_0_var(--color-line)]`}
+      disabled={disabled}
+      className={`h-12 rounded-xl border border-line bg-white px-5 text-sm text-muted shadow-[0_3px_0_0_var(--color-line)] ${SPRING} hover:text-ink active:translate-y-[2px] active:shadow-[0_1px_0_0_var(--color-line)] disabled:pointer-events-none disabled:opacity-50`}
     >
       رجوع
     </button>

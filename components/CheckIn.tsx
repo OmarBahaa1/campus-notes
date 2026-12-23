@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   ACADEMIC_YEARS,
   AGE_RANGES,
@@ -8,8 +8,9 @@ import {
   EMPTY_DETAIL,
   FACULTY_TYPES,
   FREQUENCIES,
-  TIME_WASTED,
+  IMPACTS,
   UNIVERSITY_MAX,
+  isDuration,
   painLabel,
   type Detail,
 } from "@/lib/options";
@@ -17,10 +18,10 @@ import {
   AGAIN_LINE,
   FREQUENCY_LINES,
   HOST_DEFAULT,
-  TIME_LINES,
   YEAR_LINES,
   categoryLine,
   impactLine,
+  impactReaction,
   painLine,
   storyLine,
 } from "@/lib/host";
@@ -37,6 +38,26 @@ const ORDER: Step[] = ["intro", ...STEPS, "done"];
 
 const ar = (n: number) => n.toLocaleString("ar-EG");
 
+// Longer than the server's own 10s limit, so a slow save still reports its real result.
+const SEND_TIMEOUT_MS = 20_000;
+
+function stepLabel(step: Step): string {
+  if (step === "intro") return `${ar(STEPS.length)} خطوات بس`;
+  if (step === "done") return "خلصنا";
+  if (step === STEPS[STEPS.length - 1]) return "آخر خطوة";
+  return `خطوة ${ar(ORDER.indexOf(step))} من ${ar(STEPS.length)}`;
+}
+
+function scrollToTop() {
+  const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  window.scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" });
+}
+
+/** Ref callback: bring a newly shown error into view. */
+function reveal(el: HTMLElement | null) {
+  el?.scrollIntoView({ block: "center" });
+}
+
 export default function CheckIn() {
   const sound = useSound();
 
@@ -49,13 +70,15 @@ export default function CheckIn() {
   const [facultyType, setFacultyType] = useState("");
   const [categories, setCategories] = useState<string[]>([]);
   const [painScore, setPainScore] = useState<number | null>(null);
-  const [timeWasted, setTimeWasted] = useState("");
+  const [impacts, setImpacts] = useState<string[]>([]);
   const [frequency, setFrequency] = useState<number | null>(null);
   const [details, setDetails] = useState<Record<string, Detail>>({});
   const [openProblem, setOpenProblem] = useState("");
   const [university, setUniversity] = useState("");
   const [website, setWebsite] = useState(""); // honeypot
 
+  // State updates land a render later; the ref stops a second tap in between.
+  const sending = useRef(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -87,6 +110,7 @@ export default function CheckIn() {
     setError("");
     setStep(next);
     setLine(hostLine ?? openingLine(next));
+    scrollToTop();
   }
 
   function back() {
@@ -98,6 +122,14 @@ export default function CheckIn() {
     const next = categories.includes(v) ? categories.filter((c) => c !== v) : [...categories, v];
     setCategories(next);
     setLine(categoryLine(next));
+  }
+
+  function toggleImpact(v: string) {
+    const next = impacts.includes(v)
+      ? impacts.filter((i) => i !== v)
+      : [...impacts.filter((i) => !(isDuration(v) && isDuration(i))), v];
+    setImpacts(next);
+    setLine(impactReaction(next, categories.length));
   }
 
   function patchDetail(problem: string, patch: (d: Detail) => Partial<Detail>) {
@@ -122,12 +154,16 @@ export default function CheckIn() {
   }
 
   async function submit() {
-    if (!hasDetail || loading) return;
+    if (!hasDetail || sending.current) return;
+    sending.current = true;
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), SEND_TIMEOUT_MS);
     setLoading(true);
     setError("");
     try {
       const res = await fetch("/api/submit", {
         method: "POST",
+        signal: abort.signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           age_range: ageRange,
@@ -136,7 +172,7 @@ export default function CheckIn() {
           university: university.trim(),
           category: categories,
           pain_score: painScore,
-          time_wasted_hours: timeWasted,
+          time_wasted_hours: impacts,
           frequency,
           details: categories.map((c) => ({ category: c, ...(details[c] ?? EMPTY_DETAIL) })),
           website,
@@ -150,8 +186,10 @@ export default function CheckIn() {
       sound.chime();
       go("done", undefined, true);
     } catch {
-      setError("مش عارفين نوصل. شوف النت عندك وجرّب تاني، كلامك لسه موجود.");
+      setError("النت شكله ضعيف ومعرفناش نبعت. متقلقش، كل إجاباتك لسه موجودة. جرّب تاني.");
     } finally {
+      clearTimeout(timer);
+      sending.current = false;
       setLoading(false);
     }
   }
@@ -160,7 +198,7 @@ export default function CheckIn() {
     // Keep the profile, reset the rest.
     setCategories([]);
     setPainScore(null);
-    setTimeWasted("");
+    setImpacts([]);
     setFrequency(null);
     setDetails({});
     setOpenProblem("");
@@ -172,9 +210,9 @@ export default function CheckIn() {
   return (
     <>
       <div className="overflow-hidden rounded-2xl border border-line bg-white shadow-[0_1px_0_0_var(--color-line),0_12px_32px_-20px_rgba(26,26,26,0.25)]">
-        <div className="border-b border-line bg-paper/40 px-5 pb-4 pt-5">
-          <Host line={line} mood={mood} />
+        <div className="border-b border-line bg-paper/40 px-5 pb-4 pt-4">
           <Progress step={step} />
+          <Host line={line} mood={mood} label={stepLabel(step)} />
         </div>
 
         <div key={step} className={`${anim} px-5 pb-5 pt-5`}>
@@ -187,7 +225,7 @@ export default function CheckIn() {
                 كله اختيارات على السريع، ولو حابب تحكي أكتر فيه مكان.
               </p>
               <ul className="mt-4 flex flex-wrap gap-2 text-xs text-muted">
-                {["٤ خطوات", "أقل من دقيقة", "من غير اسم"].map((t) => (
+                {["أقل من دقيقة", "من غير اسم", "من غير تسجيل"].map((t) => (
                   <li key={t} className="rounded-full border border-line bg-paper px-3 py-1">
                     {t}
                   </li>
@@ -257,15 +295,8 @@ export default function CheckIn() {
                   }}
                 />
               </Field>
-              <Field label="بتضيّع منك كام ساعة في الأسبوع؟">
-                <Pills
-                  options={TIME_WASTED}
-                  value={timeWasted}
-                  onPick={tap((v: string) => {
-                    setTimeWasted(v);
-                    setLine(TIME_LINES[v]);
-                  })}
-                />
+              <Field label="الموضوع ده بياخد منك قد إيه أو مأثر عليك إزاي؟" hint="اختار واحدة أو أكتر.">
+                <Pills options={IMPACTS} value={impacts} onPick={tap(toggleImpact)} />
               </Field>
               <Field label="بتتكرر كل قد إيه؟">
                 <FrequencyScale
@@ -280,7 +311,7 @@ export default function CheckIn() {
                 <Back onClick={back} />
                 <Primary
                   onClick={() => go("story")}
-                  disabled={painScore === null || !timeWasted || !frequency}
+                  disabled={painScore === null || impacts.length === 0 || !frequency}
                 >
                   كمّل
                 </Primary>
@@ -307,7 +338,8 @@ export default function CheckIn() {
               />
 
               <label htmlFor="university" className="mt-4 block text-sm">
-                جامعتك إيه؟ <span className="text-muted">(مش لازم)</span>
+                الجامعة أو الكلية{" "}
+                <span className="text-muted">(اختياري — بس عشان نعرف المشكلة فين أكتر)</span>
               </label>
               <input
                 id="university"
@@ -315,7 +347,7 @@ export default function CheckIn() {
                 maxLength={UNIVERSITY_MAX}
                 value={university}
                 onChange={(e) => setUniversity(e.target.value)}
-                placeholder="مثلاً: جامعة القاهرة"
+                placeholder="مثلاً: هندسة القاهرة"
                 className="mt-2 h-12 w-full rounded-xl border border-line bg-paper/60 px-4 outline-none transition-colors placeholder:text-muted/70 focus:border-accent focus:bg-white"
               />
 
@@ -333,6 +365,7 @@ export default function CheckIn() {
 
               {error && (
                 <p
+                  ref={reveal}
                   role="alert"
                   className="mt-4 rounded-xl border border-danger/30 bg-danger/5 p-3 text-sm text-danger"
                 >
@@ -341,9 +374,21 @@ export default function CheckIn() {
               )}
 
               <Footer>
-                <Back onClick={back} />
+                <Back onClick={back} disabled={loading} />
                 <Primary onClick={submit} disabled={!hasDetail || loading}>
-                  {loading ? "بيتبعت..." : "ابعت"}
+                  {loading ? (
+                    <span className="flex items-center justify-center gap-2.5" role="status">
+                      <span
+                        aria-hidden="true"
+                        className="h-4 w-4 animate-spin rounded-full border-2 border-paper/30 border-t-paper"
+                      />
+                      بيتبعت...
+                    </span>
+                  ) : error ? (
+                    "جرّب تاني"
+                  ) : (
+                    "ابعت"
+                  )}
                 </Primary>
               </Footer>
             </>
@@ -353,7 +398,7 @@ export default function CheckIn() {
             <>
               <h1 className="text-2xl font-semibold leading-10">كل إجابة هنا بتتقري.</h1>
               <p className="mt-2 text-pretty leading-8 text-muted">
-                لو حد من صحابك مضايقه حاجة هو كمان، ابعتله اللينك.
+                شارك اللينك في جروب الدفعة، أو ابعته لأي حد بيمر بنفس الموقف.
               </p>
               <div className="mt-5">
                 <ShareLink onPress={sound.click} />
@@ -380,30 +425,27 @@ export default function CheckIn() {
 
 /* ---------- small pieces ---------- */
 
-/** Always takes up its row (hidden on the intro and final screens) so the header never changes height. */
+/** Always rendered (empty on the intro, full at the end) so the header never changes height. */
 function Progress({ step }: { step: Step }) {
-  const index = ORDER.indexOf(step) - 1;
-  const active = index >= 0 && index < STEPS.length;
-  const shown = Math.min(Math.max(index, 0), STEPS.length - 1);
+  const current = ORDER.indexOf(step);
   return (
     <div
-      role="img"
-      className={`mt-4 flex items-center gap-3 ${active ? "" : "invisible"}`}
-      aria-label={`خطوة ${ar(shown + 1)} من ${ar(STEPS.length)}`}
+      role="progressbar"
+      aria-label="التقدم"
+      aria-valuemin={0}
+      aria-valuemax={STEPS.length}
+      aria-valuenow={Math.min(current, STEPS.length)}
+      aria-valuetext={stepLabel(step)}
+      className="mb-4 flex gap-1.5"
     >
-      <div className="flex flex-1 gap-1.5">
-        {STEPS.map((s, i) => (
-          <span key={s} className="relative h-1 flex-1 overflow-hidden rounded-full bg-line">
-            <span
-              className="absolute inset-y-0 right-0 rounded-full bg-accent transition-[width] duration-500 ease-out"
-              style={{ width: i <= index ? "100%" : "0%" }}
-            />
-          </span>
-        ))}
-      </div>
-      <span className="text-xs tabular-nums text-muted">
-        {ar(shown + 1)} / {ar(STEPS.length)}
-      </span>
+      {STEPS.map((s, i) => (
+        <span key={s} className="relative h-1 flex-1 overflow-hidden rounded-full bg-line">
+          <span
+            className="absolute inset-y-0 right-0 rounded-full bg-accent transition-[width] duration-500 ease-out"
+            style={{ width: i < current ? "100%" : "0%" }}
+          />
+        </span>
+      ))}
     </div>
   );
 }
@@ -453,15 +495,25 @@ function CategoryCards({
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  children: React.ReactNode;
+}) {
   return (
     <fieldset className="mb-5 last:mb-0">
       <legend className="mb-2.5 text-[0.95rem] font-medium">{label}</legend>
+      {hint && <p className="-mt-1.5 mb-2.5 text-sm text-muted">{hint}</p>}
       {children}
     </fieldset>
   );
 }
 
+/** Pass a list as `value` for multi-select. */
 function Pills({
   options,
   value,
@@ -469,19 +521,20 @@ function Pills({
   isolate,
 }: {
   options: readonly string[];
-  value: string;
+  value: string | readonly string[];
   onPick: (v: string) => void;
   isolate?: boolean;
 }) {
+  const multi = typeof value !== "string";
   return (
-    <div className="flex flex-wrap gap-2" role="radiogroup">
+    <div className="flex flex-wrap gap-2" role={multi ? "group" : "radiogroup"}>
       {options.map((o) => {
-        const active = value === o;
+        const active = multi ? value.includes(o) : value === o;
         return (
           <button
             key={o}
             type="button"
-            role="radio"
+            role={multi ? "checkbox" : "radio"}
             aria-checked={active}
             onClick={() => onPick(o)}
             className={`rounded-full border px-4 py-2 text-[0.92rem] ${SPRING} active:translate-y-[1px] ${

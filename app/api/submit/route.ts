@@ -2,14 +2,16 @@ import {
   ACADEMIC_YEARS,
   AGE_RANGES,
   CATEGORIES,
-  CATEGORY_SEPARATOR,
   FACULTY_TYPES,
+  IMPACTS,
+  LEGACY_TIME_WASTED,
+  LIST_SEPARATOR,
   NOTE_MAX,
   PAIN_MAX,
   PAIN_MIN,
   REASONS,
-  TIME_WASTED,
   UNIVERSITY_MAX,
+  isDuration,
 } from "@/lib/options";
 
 const bad = (error: string, status = 400) => Response.json({ ok: false, error }, { status });
@@ -20,14 +22,19 @@ const intIn = (v: unknown, min: number, max: number) =>
   typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
 
 /**
- * Accepts a list of categories (or a single string, from a tab opened before
- * multi-select shipped). Returns the one-cell text for the sheet, in a fixed
- * order so the same picks always read the same, or "" if anything is invalid.
+ * Multi-select answer as one-cell text. Accepts a list (or a single string, from
+ * a tab opened before that question became multi-select). Uses the options' own
+ * order so the same picks always read the same; "" if empty or anything is invalid.
  */
-function categoryCell(v: unknown): string {
+function listCell(options: readonly string[], v: unknown): string {
   const picked: unknown[] = Array.isArray(v) ? v : [v];
-  if (!picked.every((c) => typeof c === "string" && oneOf(CATEGORIES, c))) return "";
-  return CATEGORIES.filter((c) => picked.includes(c)).join(CATEGORY_SEPARATOR);
+  if (!picked.every((p) => typeof p === "string" && options.includes(p))) return "";
+  return options.filter((o) => picked.includes(o)).join(LIST_SEPARATOR);
+}
+
+function impactCell(v: unknown): string {
+  if (Array.isArray(v) && v.filter(isDuration).length > 1) return "";
+  return listCell(IMPACTS, v) || listCell(LEGACY_TIME_WASTED, typeof v === "string" ? v : null);
 }
 
 /**
@@ -41,7 +48,7 @@ function detailsCell(v: unknown, category: string): string | null {
   if (!Array.isArray(v)) return null;
   const lines = new Map<string, string>();
   let answered = false;
-  const picked = category.split(CATEGORY_SEPARATOR);
+  const picked = category.split(LIST_SEPARATOR);
   for (const d of v as unknown[]) {
     if (!d || typeof d !== "object") return null;
     const { category: name, reasons, note } = d as Record<string, unknown>;
@@ -75,9 +82,9 @@ export async function POST(request: Request) {
   const academic_year = str(body.academic_year);
   const faculty_type = str(body.faculty_type);
   const university = str(body.university).slice(0, UNIVERSITY_MAX);
-  const category = categoryCell(body.category);
+  const category = listCell(CATEGORIES, body.category);
   const pain_score = body.pain_score;
-  const time_wasted_hours = str(body.time_wasted_hours);
+  const time_wasted_hours = impactCell(body.time_wasted_hours);
   const frequency = body.frequency;
 
   if (!oneOf(AGE_RANGES, age_range)) return bad("اختار عندك كام سنة.");
@@ -85,7 +92,7 @@ export async function POST(request: Request) {
   if (!oneOf(FACULTY_TYPES, faculty_type)) return bad("اختار كليتك.");
   if (!category) return bad("اختار حاجة واحدة على الأقل مضايقاك.");
   if (!intIn(pain_score, 1, 10)) return bad("حدد بتضايقك قد إيه من ١ لـ ١٠.");
-  if (!oneOf(TIME_WASTED, time_wasted_hours)) return bad("اختار بتضيّع منك كام ساعة.");
+  if (!time_wasted_hours) return bad("اختار الموضوع بياخد منك قد إيه أو مأثر عليك إزاي.");
   if (!intIn(frequency, 1, 5)) return bad("اختار بتتكرر كل قد إيه.");
 
   let pain_point: string;

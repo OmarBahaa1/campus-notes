@@ -25,8 +25,8 @@ export const CATEGORIES = [
   "حاجة تانية",
 ] as const;
 
-/** Several categories share the sheet's single "category" column, joined with this. */
-export const CATEGORY_SEPARATOR = ", ";
+/** Multi-select answers share one sheet cell, joined with this. */
+export const LIST_SEPARATOR = ", ";
 
 /** Quick-tap reasons per category. Stored in the sheet: avoid , | [ ] and quotes in labels. */
 export const REASONS: Record<string, readonly string[]> = {
@@ -42,7 +42,24 @@ export type Detail = { reasons: string[]; note: string };
 export const EMPTY_DETAIL: Detail = { reasons: [], note: "" };
 export const NOTE_MAX = 300;
 
-export const TIME_WASTED = ["أقل من ساعة", "1–3 ساعات", "4–7 ساعات", "أكتر من 7 ساعات"] as const;
+/** How long it takes: only one of these can be true at a time. */
+export const DURATIONS = [
+  "أقل من ساعة في اليوم",
+  "من ساعة لـ 3 ساعات في اليوم",
+  "بيضيع نص اليوم أو أكتر",
+] as const;
+
+/** Stored in the sheet's "time_wasted_hours" column: at most one duration, plus any effects. */
+export const IMPACTS = [
+  ...DURATIONS,
+  "مش وقت بس — بيسحب طاقتي وأعصابي",
+  "مأثر على مذاكرتي ودرجاتي",
+] as const;
+
+/** The old per-week answers, still accepted from tabs opened before IMPACTS shipped. */
+export const LEGACY_TIME_WASTED = ["أقل من ساعة", "1–3 ساعات", "4–7 ساعات", "أكتر من 7 ساعات"] as const;
+
+export const isDuration = (v: string) => (DURATIONS as readonly string[]).includes(v);
 
 export const FREQUENCIES = [
   { value: 1, label: "نادراً" },

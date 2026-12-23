@@ -158,7 +158,7 @@ One row per check-in, in this column order:
 | `university` | Free text, optional (max 120 chars) |
 | `category` | الدراسة والمذاكرة · الشؤون والإجراءات · المواصلات · التيمات والمشاريع · الجداول والدكاترة · حاجة تانية. One or more, joined with `, ` in a fixed order |
 | `pain_score` | Whole number 1–10 |
-| `time_wasted_hours` | أقل من ساعة · 1–3 ساعات · 4–7 ساعات · أكتر من 7 ساعات |
+| `time_wasted_hours` | At most one of: أقل من ساعة في اليوم · من ساعة لـ 3 ساعات في اليوم · بيضيع نص اليوم أو أكتر; plus any of: مش وقت بس — بيسحب طاقتي وأعصابي · مأثر على مذاكرتي ودرجاتي. Joined with `, `. Older rows hold hours per **week** |
 | `frequency` | Whole number 1–5 (1 = نادراً, 5 = كل يوم) |
 | `pain_point` | One line per problem: `[problem: reason, reason \| "optional note"]`. Reasons come from `REASONS` in `lib/options.ts`; notes are max 300 chars. Older rows are plain free text |
 
