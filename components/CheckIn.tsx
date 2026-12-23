@@ -5,13 +5,13 @@ import {
   ACADEMIC_YEARS,
   AGE_RANGES,
   CATEGORIES,
+  EMPTY_DETAIL,
   FACULTY_TYPES,
   FREQUENCIES,
-  PAIN_MAX,
-  PAIN_MIN,
   TIME_WASTED,
   UNIVERSITY_MAX,
   painLabel,
+  type Detail,
 } from "@/lib/options";
 import {
   AGAIN_LINE,
@@ -23,10 +23,10 @@ import {
   impactLine,
   painLine,
   storyLine,
-  storyPlaceholder,
 } from "@/lib/host";
 import { useSound } from "@/lib/useSound";
 import { Back, Primary, SPRING } from "./Buttons";
+import DetailCards from "./DetailCards";
 import Host from "./Host";
 import ShareLink from "./ShareLink";
 import type { Mood } from "./HostAvatar";
@@ -51,14 +51,16 @@ export default function CheckIn() {
   const [painScore, setPainScore] = useState<number | null>(null);
   const [timeWasted, setTimeWasted] = useState("");
   const [frequency, setFrequency] = useState<number | null>(null);
-  const [painPoint, setPainPoint] = useState("");
+  const [details, setDetails] = useState<Record<string, Detail>>({});
+  const [openProblem, setOpenProblem] = useState("");
   const [university, setUniversity] = useState("");
   const [website, setWebsite] = useState(""); // honeypot
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const storyLength = painPoint.trim().length;
+  // Typing is never required: one tapped reason (or one note) anywhere is enough to send.
+  const hasDetail = categories.some((c) => details[c]?.reasons.length || details[c]?.note.trim());
 
   const mood: Mood =
     step === "intro"
@@ -98,6 +100,19 @@ export default function CheckIn() {
     setLine(categoryLine(next));
   }
 
+  function patchDetail(problem: string, patch: (d: Detail) => Partial<Detail>) {
+    setDetails((all) => {
+      const current = all[problem] ?? EMPTY_DETAIL;
+      return { ...all, [problem]: { ...current, ...patch(current) } };
+    });
+  }
+
+  function toggleReason(problem: string, reason: string) {
+    patchDetail(problem, ({ reasons }) => ({
+      reasons: reasons.includes(reason) ? reasons.filter((r) => r !== reason) : [...reasons, reason],
+    }));
+  }
+
   /** Wrap a selection handler with the click sound. */
   function tap<T>(fn: (v: T) => void) {
     return (v: T) => {
@@ -107,7 +122,7 @@ export default function CheckIn() {
   }
 
   async function submit() {
-    if (storyLength < PAIN_MIN) return;
+    if (!hasDetail || loading) return;
     setLoading(true);
     setError("");
     try {
@@ -123,7 +138,7 @@ export default function CheckIn() {
           pain_score: painScore,
           time_wasted_hours: timeWasted,
           frequency,
-          pain_point: painPoint.trim(),
+          details: categories.map((c) => ({ category: c, ...(details[c] ?? EMPTY_DETAIL) })),
           website,
         }),
       });
@@ -147,7 +162,8 @@ export default function CheckIn() {
     setPainScore(null);
     setTimeWasted("");
     setFrequency(null);
-    setPainPoint("");
+    setDetails({});
+    setOpenProblem("");
     go("category", AGAIN_LINE);
   }
 
@@ -168,7 +184,7 @@ export default function CheckIn() {
                 إيه أكتر حاجة مضايقاك في الجامعة؟
               </h1>
               <p className="mt-2 text-pretty leading-8 text-muted">
-                كام سؤال على السريع، وفي الآخر سطرين تحكي فيهم اللي بيحصل.
+                كله اختيارات على السريع، ولو حابب تحكي أكتر فيه مكان.
               </p>
               <ul className="mt-4 flex flex-wrap gap-2 text-xs text-muted">
                 {["٤ خطوات", "أقل من دقيقة", "من غير اسم"].map((t) => (
@@ -274,27 +290,21 @@ export default function CheckIn() {
 
           {step === "story" && (
             <>
-              <label htmlFor="story" className="text-lg font-semibold">
-                إيه اللي بيحصل بالظبط؟
-              </label>
-              <textarea
-                id="story"
-                autoFocus
-                rows={4}
-                maxLength={PAIN_MAX}
-                value={painPoint}
-                onChange={(e) => setPainPoint(e.target.value)}
-                placeholder={storyPlaceholder(categories)}
-                className="mt-3 w-full resize-none rounded-xl border border-line bg-paper/60 p-4 leading-7 shadow-[inset_0_1px_2px_rgba(26,26,26,0.04)] outline-none transition-colors placeholder:text-muted/70 focus:border-accent focus:bg-white"
+              <h2 className="text-lg font-semibold">إيه اللي بيحصل بالظبط؟</h2>
+              <p className="mb-4 mt-1 text-sm text-muted">
+                علّم على حاجة واحدة على الأقل. الكتابة مش لازم.
+              </p>
+              <DetailCards
+                problems={categories}
+                open={categories.includes(openProblem) ? openProblem : categories[0]}
+                details={details}
+                onOpen={tap(setOpenProblem)}
+                onToggleReason={(problem, reason) => {
+                  sound.click();
+                  toggleReason(problem, reason);
+                }}
+                onNote={(problem, note) => patchDetail(problem, () => ({ note }))}
               />
-              <div className="mt-1.5 flex items-center justify-between text-xs text-muted">
-                <span>
-                  {storyLength < PAIN_MIN ? "اكتب جملة على الأقل." : "كده تمام."}
-                </span>
-                <span className="tabular-nums">
-                  {ar(painPoint.length)} / {ar(PAIN_MAX)}
-                </span>
-              </div>
 
               <label htmlFor="university" className="mt-4 block text-sm">
                 جامعتك إيه؟ <span className="text-muted">(مش لازم)</span>
@@ -332,7 +342,7 @@ export default function CheckIn() {
 
               <Footer>
                 <Back onClick={back} />
-                <Primary onClick={submit} disabled={storyLength < PAIN_MIN || loading}>
+                <Primary onClick={submit} disabled={!hasDetail || loading}>
                   {loading ? "بيتبعت..." : "ابعت"}
                 </Primary>
               </Footer>
@@ -341,7 +351,7 @@ export default function CheckIn() {
 
           {step === "done" && (
             <>
-              <h1 className="text-2xl font-semibold leading-10">اللي كتبته هيتقري.</h1>
+              <h1 className="text-2xl font-semibold leading-10">كل إجابة هنا بتتقري.</h1>
               <p className="mt-2 text-pretty leading-8 text-muted">
                 لو حد من صحابك مضايقه حاجة هو كمان، ابعتله اللينك.
               </p>

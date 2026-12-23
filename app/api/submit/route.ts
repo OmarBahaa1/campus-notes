@@ -4,8 +4,10 @@ import {
   CATEGORIES,
   CATEGORY_SEPARATOR,
   FACULTY_TYPES,
+  NOTE_MAX,
   PAIN_MAX,
   PAIN_MIN,
+  REASONS,
   TIME_WASTED,
   UNIVERSITY_MAX,
 } from "@/lib/options";
@@ -26,6 +28,31 @@ function categoryCell(v: unknown): string {
   const picked: unknown[] = Array.isArray(v) ? v : [v];
   if (!picked.every((c) => typeof c === "string" && oneOf(CATEGORIES, c))) return "";
   return CATEGORIES.filter((c) => picked.includes(c)).join(CATEGORY_SEPARATOR);
+}
+
+/**
+ * Per-problem details as one readable cell, one line per picked problem:
+ *   [المواصلات: الطريق زحمة, بوصل متأخر | "note"]
+ * Notes lose line breaks and double quotes so the format stays easy to parse.
+ * Returns null if the shape is wrong or a reason isn't on that problem's list,
+ * and "" if nothing was tapped or written for any problem.
+ */
+function detailsCell(v: unknown, category: string): string | null {
+  if (!Array.isArray(v)) return null;
+  const lines = new Map<string, string>();
+  let answered = false;
+  const picked = category.split(CATEGORY_SEPARATOR);
+  for (const d of v as unknown[]) {
+    if (!d || typeof d !== "object") return null;
+    const { category: name, reasons, note } = d as Record<string, unknown>;
+    if (typeof name !== "string" || !picked.includes(name) || !Array.isArray(reasons)) return null;
+    if (!reasons.every((r) => REASONS[name].includes(r))) return null;
+    const tapped = REASONS[name].filter((r) => reasons.includes(r)).join(", ");
+    const text = str(note).slice(0, NOTE_MAX).replace(/\s+/g, " ").replace(/"/g, "'");
+    if (tapped || text) answered = true;
+    lines.set(name, `[${name}${tapped && `: ${tapped}`}${text && ` | "${text}"`}]`);
+  }
+  return answered ? picked.map((c) => lines.get(c) ?? `[${c}]`).join("\n") : "";
 }
 
 export async function POST(request: Request) {
@@ -52,7 +79,6 @@ export async function POST(request: Request) {
   const pain_score = body.pain_score;
   const time_wasted_hours = str(body.time_wasted_hours);
   const frequency = body.frequency;
-  const pain_point = str(body.pain_point);
 
   if (!oneOf(AGE_RANGES, age_range)) return bad("اختار عندك كام سنة.");
   if (!oneOf(ACADEMIC_YEARS, academic_year)) return bad("اختار إنت في سنة كام.");
@@ -61,8 +87,19 @@ export async function POST(request: Request) {
   if (!intIn(pain_score, 1, 10)) return bad("حدد بتضايقك قد إيه من ١ لـ ١٠.");
   if (!oneOf(TIME_WASTED, time_wasted_hours)) return bad("اختار بتضيّع منك كام ساعة.");
   if (!intIn(frequency, 1, 5)) return bad("اختار بتتكرر كل قد إيه.");
-  if (pain_point.length < PAIN_MIN) return bad("احكي أكتر شوية عن اللي بيحصل.");
-  if (pain_point.length > PAIN_MAX) return bad("الكلام طويل شوية، اختصره حبة.");
+
+  let pain_point: string;
+  if (body.details !== undefined) {
+    const cell = detailsCell(body.details, category);
+    if (cell === null) return bad("فيه حاجة وصلت غلط. جرّب تاني.");
+    if (!cell) return bad("علّم على حاجة واحدة على الأقل من اللي بيحصل.");
+    pain_point = cell;
+  } else {
+    // A tab opened before per-problem details shipped sends one free-text answer.
+    pain_point = str(body.pain_point);
+    if (pain_point.length < PAIN_MIN) return bad("احكي أكتر شوية عن اللي بيحصل.");
+    if (pain_point.length > PAIN_MAX) return bad("الكلام طويل شوية، اختصره حبة.");
+  }
 
   const webhook = process.env.GOOGLE_SHEET_WEBHOOK_URL;
   if (!webhook) {

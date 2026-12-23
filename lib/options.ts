@@ -28,6 +28,20 @@ export const CATEGORIES = [
 /** Several categories share the sheet's single "category" column, joined with this. */
 export const CATEGORY_SEPARATOR = ", ";
 
+/** Quick-tap reasons per category. Stored in the sheet: avoid , | [ ] and quotes in labels. */
+export const REASONS: Record<string, readonly string[]> = {
+  "الدراسة والمذاكرة": ["المنهج كتير", "الشرح مش واضح", "الماتريال متلخبطة", "بأجّل لآخر وقت"],
+  "الشؤون والإجراءات": ["طوابير وزحمة", "كل شوية تعالى بكرة", "محدش بيفهّمني المطلوب", "ورق وأختام كتير"],
+  "المواصلات": ["الطريق زحمة", "الأجرة غالية", "مفيش مواصلة مباشرة", "بوصل متأخر"],
+  "التيمات والمشاريع": ["فيه حد مش بيشتغل", "محدش بيرد", "الشغل مش متقسّم صح", "كله في آخر لحظة"],
+  "الجداول والدكاترة": ["الجدول بيتغير فجأة", "وقت ضايع بين المحاضرات", "الدرجات مش مفهومة", "صعب أوصل للدكتور"],
+  "حاجة تانية": ["المصاريف", "القاعات والمباني", "النت والسيستم", "الضغط النفسي"],
+};
+
+export type Detail = { reasons: string[]; note: string };
+export const EMPTY_DETAIL: Detail = { reasons: [], note: "" };
+export const NOTE_MAX = 300;
+
 export const TIME_WASTED = ["أقل من ساعة", "1–3 ساعات", "4–7 ساعات", "أكتر من 7 ساعات"] as const;
 
 export const FREQUENCIES = [
@@ -38,6 +52,7 @@ export const FREQUENCIES = [
   { value: 5, label: "كل يوم" },
 ] as const;
 
+// Limits for the single free-text answer sent by tabs opened before per-problem details.
 export const PAIN_MIN = 10;
 export const PAIN_MAX = 2000;
 export const UNIVERSITY_MAX = 120;

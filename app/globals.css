@@ -66,6 +66,11 @@ body {
 }
 .pill-pop { animation: pill-pop 280ms cubic-bezier(0.34, 1.56, 0.64, 1); }
 
+/* ---------- detail cards ---------- */
+/* Animates to the content's own height; one opens as another closes at the same rate. */
+.detail-panel { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 260ms linear; }
+.detail-panel.is-open { grid-template-rows: 1fr; }
+
 /* ---------- host avatar ---------- */
 @keyframes avatar-bob {
   0%, 100% { transform: translateY(0); }

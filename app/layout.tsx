@@ -11,7 +11,7 @@ const plexArabic = IBM_Plex_Sans_Arabic({
 
 const TITLE = "Campus Notes | إيه أكتر حاجة مضايقاك في الجامعة؟";
 const DESCRIPTION =
-  "كام سؤال على السريع وسطرين تحكي فيهم اللي بيحصل. من غير اسم، ومش هتاخد منك دقيقة.";
+  "كام سؤال على السريع، ولو حابب تحكي أكتر فيه مكان. من غير اسم، ومش هتاخد منك دقيقة.";
 
 // Absolute base for OG/Twitter image URLs. Vercel sets VERCEL_PROJECT_PRODUCTION_URL
 // (host only, no protocol); NEXT_PUBLIC_SITE_URL overrides it, e.g. for a custom domain.

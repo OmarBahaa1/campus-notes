@@ -9,7 +9,7 @@ export const HOST_DEFAULT = {
   profile: "كام حاجة عنك الأول. الاسم مش مطلوب.",
   category: "لو أكتر من حاجة، علّم عليهم كلهم.",
   impact: "واخدة منك قد إيه بقى؟",
-  story: "احكي زي ما بتحكي لصاحبك.",
+  story: "طيب، إيه اللي بيحصل معاك فيها؟",
   done: "وصلت. شكراً إنك حكيت.",
 } as const;
 
@@ -43,7 +43,7 @@ export function categoryLine(picked: readonly string[]): string {
 }
 
 const IMPACT_MANY = "احسبهم كلهم على بعض.";
-const STORY_MANY = "احكي عن أكتر واحدة فيهم، أو عنهم كلهم.";
+const STORY_MANY = "افتح كل واحدة وعلّم على اللي بيحصل.";
 
 /** The impact and story steps cover all ticked problems at once; say so. */
 export function impactLine(count: number): string {
@@ -53,17 +53,15 @@ export function storyLine(count: number): string {
   return count > 1 ? STORY_MANY : HOST_DEFAULT.story;
 }
 
-const STORY_PLACEHOLDERS: Record<string, string> = {
-  "الدراسة والمذاكرة": "مثلاً: الماتريال متلخبطة ومش عارف أذاكر منين قبل الميدتيرم...",
-  "الشؤون والإجراءات": "مثلاً: وقفت ساعتين في الطابور عشان ورقة، وفي الآخر قالولي تعالى بكرة...",
-  "المواصلات": "مثلاً: بقعد ساعة ونص في الطريق وبوصل السكشن متأخر...",
-  "التيمات والمشاريع": "مثلاً: نص التيم مش بيرد والتسليم بعد يومين...",
-  "الجداول والدكاترة": "مثلاً: الجدول بيتغير كل أسبوع وبنعرف في نفس اليوم...",
+/** Optional-note placeholder per problem: ask about the last time it happened. */
+export const NOTE_PROMPTS: Record<string, string> = {
+  "الدراسة والمذاكرة": "آخر مرة قعدت تذاكر، إيه اللي وقّفك؟",
+  "الشؤون والإجراءات": "آخر مرة رحت الشؤون، كنت عايز إيه وحصل إيه؟",
+  "المواصلات": "آخر مرة اتأخرت بسبب الطريق، حصل إيه؟",
+  "التيمات والمشاريع": "آخر مشروع اشتغلتوا عليه، إيه اللي عطّلكم؟",
+  "الجداول والدكاترة": "آخر محاضرة اتلغت أو اتنقلت، عرفت إزاي؟",
+  "حاجة تانية": "إيه آخر موقف خلّاك تقول «أنا زهقت»؟",
 };
-
-export function storyPlaceholder(picked: readonly string[]): string {
-  return (picked.length === 1 && STORY_PLACEHOLDERS[picked[0]]) || "اكتب اللي بيحصل زي ما هو...";
-}
 
 const PAIN_LINES = {
   high: "لا، كده معاك حق تتضايق.",
