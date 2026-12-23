@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { loadFont, shapeLines, type ShapedLine } from "@/lib/og-text";
 
-export const alt = "Campus Notes — إيه أكتر حاجة مضايقاك في الجامعة؟";
+export const alt = "Campus Notes | إيه أكتر حاجة مضايقاك في الجامعة؟";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -29,8 +29,8 @@ export default async function Image() {
   const regular = loadFont(regularData);
 
   const headline = shapeLines(semibold, "إيه أكتر حاجة مضايقاك في الجامعة؟", 68, TEXT_WIDTH, 1.55);
-  const subtitle = shapeLines(regular, "دقيقة واحدة · مجهول تماماً · من غير تسجيل", 32, TEXT_WIDTH);
-  const cta = shapeLines(semibold, "قول اللي مضايقك", 30, TEXT_WIDTH, 1.4);
+  const subtitle = shapeLines(regular, "دقيقة واحدة · من غير اسم · من غير تسجيل", 32, TEXT_WIDTH);
+  const cta = shapeLines(semibold, "احكي اللي مضايقك", 30, TEXT_WIDTH, 1.4);
 
   return new ImageResponse(
     (
@@ -44,7 +44,7 @@ export default async function Image() {
           padding: 44,
         }}
       >
-        <DotGrid />
+        <RuledPaper />
         <div
           style={{
             flex: 1,
@@ -117,15 +117,10 @@ export default async function Image() {
   );
 }
 
-/** Faint dot grid behind the card (Satori doesn't tile CSS radial gradients). */
-function DotGrid() {
-  const step = 26;
+/** Faint notebook rules behind the card, matching the site background. */
+function RuledPaper() {
   let d = "";
-  for (let y = step / 2; y < size.height; y += step) {
-    for (let x = step / 2; x < size.width; x += step) {
-      d += `M${x - 1.8} ${y}a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0`;
-    }
-  }
+  for (let y = 36; y < size.height; y += 36) d += `M0 ${y}H${size.width}`;
   return (
     <svg
       width={size.width}
@@ -133,7 +128,7 @@ function DotGrid() {
       viewBox={`0 0 ${size.width} ${size.height}`}
       style={{ position: "absolute", top: 0, left: 0 }}
     >
-      <path d={d} fill={INK} fillOpacity={0.12} />
+      <path d={d} stroke="#785A32" strokeOpacity={0.14} strokeWidth={1.5} />
     </svg>
   );
 }

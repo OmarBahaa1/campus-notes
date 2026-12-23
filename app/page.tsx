@@ -3,7 +3,9 @@ import SoundToggle from "@/components/SoundToggle";
 
 export default function Home() {
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-lg flex-col justify-center px-4 py-6 sm:px-5 sm:py-10">
+    // Top-aligned on purpose: centring would move the host whenever a step's height changes.
+    // The top padding seats the header text between two of the background rules (32px apart).
+    <main className="mx-auto flex min-h-dvh w-full max-w-lg flex-col px-4 pb-6 pt-[1.875rem] sm:px-5 sm:pt-[3.875rem]">
       <header className="mb-4 flex items-center justify-between px-1">
         <div className="flex items-center gap-2">
           <span className="h-2 w-2 rounded-full bg-accent" />
@@ -17,9 +19,6 @@ export default function Home() {
         </div>
       </header>
       <CheckIn />
-      <footer className="mt-5 text-center text-[11px] tracking-wide text-muted/60" dir="ltr">
-        Built by Omar Bahaa
-      </footer>
     </main>
   );
 }

@@ -25,6 +25,9 @@ export const CATEGORIES = [
   "حاجة تانية",
 ] as const;
 
+/** Several categories share the sheet's single "category" column, joined with this. */
+export const CATEGORY_SEPARATOR = ", ";
+
 export const TIME_WASTED = ["أقل من ساعة", "1–3 ساعات", "4–7 ساعات", "أكتر من 7 ساعات"] as const;
 
 export const FREQUENCIES = [
@@ -42,6 +45,6 @@ export const UNIVERSITY_MAX = 120;
 export function painLabel(score: number): string {
   if (score <= 3) return "مضايقة خفيفة";
   if (score <= 6) return "بتعطلني";
-  if (score <= 8) return "بتعصبني بجد";
-  return "مش قادر أستحملها";
+  if (score <= 8) return "بتعصبني";
+  return "جابت آخرها معايا";
 }

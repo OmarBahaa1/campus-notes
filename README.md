@@ -156,7 +156,7 @@ One row per check-in, in this column order:
 | `academic_year` | أولى · تانية · تالتة · رابعة / خامسة · خريج / دراسات عليا |
 | `faculty_type` | هندسة وتقنية · طبية وصيدلة · تجارة وإدارة · حقوق وآداب · تانية |
 | `university` | Free text, optional (max 120 chars) |
-| `category` | الدراسة والمذاكرة · الشؤون والإجراءات · المواصلات · التيمات والمشاريع · الجداول والدكاترة · حاجة تانية |
+| `category` | الدراسة والمذاكرة · الشؤون والإجراءات · المواصلات · التيمات والمشاريع · الجداول والدكاترة · حاجة تانية. One or more, joined with `, ` in a fixed order |
 | `pain_score` | Whole number 1–10 |
 | `time_wasted_hours` | أقل من ساعة · 1–3 ساعات · 4–7 ساعات · أكتر من 7 ساعات |
 | `frequency` | Whole number 1–5 (1 = نادراً, 5 = كل يوم) |
@@ -176,8 +176,11 @@ apps-script/
   Code.gs             Google Apps Script webhook (paste into your sheet)
 components/
   CheckIn.tsx         Intro → 4 steps → confirmation
-  Host.tsx            The "host" line at the top of the card
+  Host.tsx            The "host" line at the top of the card (fixed-height bubble)
+  ShareLink.tsx       Link box + copy button on the final screen
+  Buttons.tsx         Shared primary/back buttons
 lib/
   options.ts          All answer options, limits, pain-score labels
   host.ts             The host's lines and story placeholders
+  clipboard.ts        Copy with a fallback for in-app browsers
 ```

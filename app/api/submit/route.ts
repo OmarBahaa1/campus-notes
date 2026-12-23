@@ -2,6 +2,7 @@ import {
   ACADEMIC_YEARS,
   AGE_RANGES,
   CATEGORIES,
+  CATEGORY_SEPARATOR,
   FACULTY_TYPES,
   PAIN_MAX,
   PAIN_MIN,
@@ -16,15 +17,26 @@ const oneOf = (list: readonly string[], v: string) => list.includes(v);
 const intIn = (v: unknown, min: number, max: number) =>
   typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
 
+/**
+ * Accepts a list of categories (or a single string, from a tab opened before
+ * multi-select shipped). Returns the one-cell text for the sheet, in a fixed
+ * order so the same picks always read the same, or "" if anything is invalid.
+ */
+function categoryCell(v: unknown): string {
+  const picked: unknown[] = Array.isArray(v) ? v : [v];
+  if (!picked.every((c) => typeof c === "string" && oneOf(CATEGORIES, c))) return "";
+  return CATEGORIES.filter((c) => picked.includes(c)).join(CATEGORY_SEPARATOR);
+}
+
 export async function POST(request: Request) {
   let body: Record<string, unknown>;
   try {
     body = await request.json();
   } catch {
-    return bad("البيانات اللي وصلت مش مفهومة. جرب تاني.");
+    return bad("فيه حاجة وصلت غلط. جرّب تاني.");
   }
   if (!body || typeof body !== "object") {
-    return bad("البيانات اللي وصلت مش مفهومة. جرب تاني.");
+    return bad("فيه حاجة وصلت غلط. جرّب تاني.");
   }
 
   // Honeypot: pretend success so bots don't retry.
@@ -36,26 +48,26 @@ export async function POST(request: Request) {
   const academic_year = str(body.academic_year);
   const faculty_type = str(body.faculty_type);
   const university = str(body.university).slice(0, UNIVERSITY_MAX);
-  const category = str(body.category);
+  const category = categoryCell(body.category);
   const pain_score = body.pain_score;
   const time_wasted_hours = str(body.time_wasted_hours);
   const frequency = body.frequency;
   const pain_point = str(body.pain_point);
 
-  if (!oneOf(AGE_RANGES, age_range)) return bad("اختار سنك.");
+  if (!oneOf(AGE_RANGES, age_range)) return bad("اختار عندك كام سنة.");
   if (!oneOf(ACADEMIC_YEARS, academic_year)) return bad("اختار إنت في سنة كام.");
-  if (!oneOf(FACULTY_TYPES, faculty_type)) return bad("اختار نوع كليتك.");
-  if (!oneOf(CATEGORIES, category)) return bad("اختار المشكلة في أنهي ناحية.");
+  if (!oneOf(FACULTY_TYPES, faculty_type)) return bad("اختار كليتك.");
+  if (!category) return bad("اختار حاجة واحدة على الأقل مضايقاك.");
   if (!intIn(pain_score, 1, 10)) return bad("حدد بتضايقك قد إيه من ١ لـ ١٠.");
-  if (!oneOf(TIME_WASTED, time_wasted_hours)) return bad("اختار بتضيع منك كام ساعة.");
-  if (!intIn(frequency, 1, 5)) return bad("اختار بتحصل قد إيه من ١ لـ ٥.");
-  if (pain_point.length < PAIN_MIN) return bad("اكتب تفاصيل أكتر شوية عن اللي بيحصل.");
-  if (pain_point.length > PAIN_MAX) return bad("الكلام طويل شوية، حاول تختصره.");
+  if (!oneOf(TIME_WASTED, time_wasted_hours)) return bad("اختار بتضيّع منك كام ساعة.");
+  if (!intIn(frequency, 1, 5)) return bad("اختار بتتكرر كل قد إيه.");
+  if (pain_point.length < PAIN_MIN) return bad("احكي أكتر شوية عن اللي بيحصل.");
+  if (pain_point.length > PAIN_MAX) return bad("الكلام طويل شوية، اختصره حبة.");
 
   const webhook = process.env.GOOGLE_SHEET_WEBHOOK_URL;
   if (!webhook) {
     console.error("GOOGLE_SHEET_WEBHOOK_URL is not set");
-    return bad("فيه مشكلة عندنا مش عندك. جرب تاني بعد شوية.", 500);
+    return bad("المشكلة من عندنا مش من عندك. جرّب تاني كمان شوية.", 500);
   }
 
   const payload = {
@@ -88,11 +100,11 @@ export async function POST(request: Request) {
     }
     if (!res.ok || result.ok !== true) {
       console.error("Webhook failed", res.status, text.slice(0, 300));
-      return bad("مقدرناش نحفظ ملاحظتك دلوقتي. جرب تاني كمان شوية.", 502);
+      return bad("معرفناش نحفظ كلامك دلوقتي. جرّب تاني كمان شوية.", 502);
     }
   } catch (err) {
     console.error("Webhook error", err);
-    return bad("السيرفر اتأخر في الرد. جرب تاني كمان شوية.", 504);
+    return bad("الموضوع طوّل ومكملش. جرّب تاني كمان شوية.", 504);
   }
 
   return Response.json({ ok: true });

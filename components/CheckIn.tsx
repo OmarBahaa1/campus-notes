@@ -14,16 +14,21 @@ import {
   painLabel,
 } from "@/lib/options";
 import {
-  CATEGORY_LINES,
+  AGAIN_LINE,
   FREQUENCY_LINES,
   HOST_DEFAULT,
-  STORY_PLACEHOLDERS,
   TIME_LINES,
   YEAR_LINES,
+  categoryLine,
+  impactLine,
   painLine,
+  storyLine,
+  storyPlaceholder,
 } from "@/lib/host";
 import { useSound } from "@/lib/useSound";
+import { Back, Primary, SPRING } from "./Buttons";
 import Host from "./Host";
+import ShareLink from "./ShareLink";
 import type { Mood } from "./HostAvatar";
 
 type Step = "intro" | "profile" | "category" | "impact" | "story" | "done";
@@ -42,7 +47,7 @@ export default function CheckIn() {
   const [ageRange, setAgeRange] = useState("");
   const [academicYear, setAcademicYear] = useState("");
   const [facultyType, setFacultyType] = useState("");
-  const [category, setCategory] = useState("");
+  const [categories, setCategories] = useState<string[]>([]);
   const [painScore, setPainScore] = useState<number | null>(null);
   const [timeWasted, setTimeWasted] = useState("");
   const [frequency, setFrequency] = useState<number | null>(null);
@@ -52,9 +57,7 @@ export default function CheckIn() {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [copied, setCopied] = useState(false);
 
-  const stepIndex = STEPS.indexOf(step as (typeof STEPS)[number]);
   const storyLength = painPoint.trim().length;
 
   const mood: Mood =
@@ -68,17 +71,31 @@ export default function CheckIn() {
             ? "concerned"
             : "listening";
 
+  /** What the host says on arriving at a step. */
+  function openingLine(next: Step): string {
+    if (next === "category") return categoryLine(categories);
+    if (next === "impact") return impactLine(categories.length);
+    if (next === "story") return storyLine(categories.length);
+    return HOST_DEFAULT[next];
+  }
+
   function go(next: Step, hostLine?: string, quiet = false) {
     if (!quiet) sound.whoosh();
     setDir(ORDER.indexOf(next) >= ORDER.indexOf(step) ? "fwd" : "back");
     setError("");
     setStep(next);
-    setLine(hostLine ?? HOST_DEFAULT[next]);
+    setLine(hostLine ?? openingLine(next));
   }
 
   function back() {
     const prev = ORDER[ORDER.indexOf(step) - 1];
-    if (prev) go(prev, prev === "impact" && category ? CATEGORY_LINES[category] : undefined);
+    if (prev) go(prev);
+  }
+
+  function toggleCategory(v: string) {
+    const next = categories.includes(v) ? categories.filter((c) => c !== v) : [...categories, v];
+    setCategories(next);
+    setLine(categoryLine(next));
   }
 
   /** Wrap a selection handler with the click sound. */
@@ -102,7 +119,7 @@ export default function CheckIn() {
           academic_year: academicYear,
           faculty_type: facultyType,
           university: university.trim(),
-          category,
+          category: categories,
           pain_score: painScore,
           time_wasted_hours: timeWasted,
           frequency,
@@ -112,13 +129,13 @@ export default function CheckIn() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data.error || "حصلت مشكلة واحنا بنبعت. جرب تاني كمان شوية.");
+        setError(data.error || "حصلت مشكلة وإحنا بنبعت. جرّب تاني كمان شوية.");
         return;
       }
       sound.chime();
       go("done", undefined, true);
     } catch {
-      setError("مفيش اتصال بالإنترنت أو السيرفر مش بيرد. اتأكد من النت وجرب تاني.");
+      setError("مش عارفين نوصل. شوف النت عندك وجرّب تاني، كلامك لسه موجود.");
     } finally {
       setLoading(false);
     }
@@ -126,257 +143,244 @@ export default function CheckIn() {
 
   function again() {
     // Keep the profile, reset the rest.
-    setCategory("");
+    setCategories([]);
     setPainScore(null);
     setTimeWasted("");
     setFrequency(null);
     setPainPoint("");
-    setCopied(false);
-    go("category", "تمام، قولي المشكلة التانية في أنهي ناحية؟");
-  }
-
-  async function copyLink() {
-    sound.click();
-    const url = window.location.origin;
-    try {
-      await navigator.clipboard.writeText(url);
-    } catch {
-      const t = document.createElement("textarea");
-      t.value = url;
-      document.body.appendChild(t);
-      t.select();
-      document.execCommand("copy");
-      t.remove();
-    }
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
+    go("category", AGAIN_LINE);
   }
 
   const anim = dir === "fwd" ? "slide-fwd" : "slide-back";
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-line bg-white shadow-[0_1px_0_0_var(--color-line),0_12px_32px_-20px_rgba(26,26,26,0.25)]">
-      <div className="border-b border-line bg-paper/40 px-5 pb-4 pt-5">
-        <Host line={line} mood={mood} />
-        {stepIndex >= 0 && <Progress index={stepIndex} />}
-      </div>
+    <>
+      <div className="overflow-hidden rounded-2xl border border-line bg-white shadow-[0_1px_0_0_var(--color-line),0_12px_32px_-20px_rgba(26,26,26,0.25)]">
+        <div className="border-b border-line bg-paper/40 px-5 pb-4 pt-5">
+          <Host line={line} mood={mood} />
+          <Progress step={step} />
+        </div>
 
-      <div key={step} className={`${anim} px-5 pb-5 pt-5`}>
-        {step === "intro" && (
-          <>
-            <h1 className="text-2xl font-semibold leading-10">
-              إيه أكتر حاجة بتضايقك في حياتك الجامعية؟
-            </h1>
-            <p className="mt-2 leading-8 text-muted">
-              كام سؤال سريع بالضغط، وسطرين تكتب فيهم اللي بيحصل.
-            </p>
-            <ul className="mt-4 flex flex-wrap gap-2 text-xs text-muted">
-              {["٤ خطوات", "أقل من دقيقة", "من غير اسم"].map((t) => (
-                <li key={t} className="rounded-full border border-line bg-paper px-3 py-1">
-                  {t}
-                </li>
-              ))}
-            </ul>
-            <Footer>
-              <Primary onClick={() => go("profile")}>يلا بينا</Primary>
-            </Footer>
-          </>
-        )}
-
-        {step === "profile" && (
-          <>
-            <Field label="سنك">
-              <Pills options={AGE_RANGES} value={ageRange} onPick={tap(setAgeRange)} isolate />
-            </Field>
-            <Field label="سنة كام؟">
-              <Pills
-                options={ACADEMIC_YEARS}
-                value={academicYear}
-                onPick={tap((v: string) => {
-                  setAcademicYear(v);
-                  setLine(YEAR_LINES[v]);
-                })}
-              />
-            </Field>
-            <Field label="كليتك أقرب لإيه؟">
-              <Pills options={FACULTY_TYPES} value={facultyType} onPick={tap(setFacultyType)} />
-            </Field>
-            <Footer>
-              <Back onClick={back} />
-              <Primary
-                onClick={() => go("category")}
-                disabled={!ageRange || !academicYear || !facultyType}
-              >
-                التالي
-              </Primary>
-            </Footer>
-          </>
-        )}
-
-        {step === "category" && (
-          <>
-            <Title>المشكلة في أنهي ناحية؟</Title>
-            <Pills
-              options={CATEGORIES}
-              value={category}
-              onPick={(v) => {
-                setCategory(v);
-                go("impact", CATEGORY_LINES[v]);
-              }}
-            />
-            <Footer>
-              <Back onClick={back} />
-            </Footer>
-          </>
-        )}
-
-        {step === "impact" && (
-          <>
-            <Field label="بتضايقك قد إيه؟">
-              <PainSlider
-                value={painScore}
-                onChange={(v) => {
-                  if (v !== painScore) sound.tick(v);
-                  setPainScore(v);
-                  setLine(painLine(v));
-                }}
-              />
-            </Field>
-            <Field label="بتضيع منك كام ساعة في الأسبوع؟">
-              <Pills
-                options={TIME_WASTED}
-                value={timeWasted}
-                onPick={tap((v: string) => {
-                  setTimeWasted(v);
-                  setLine(TIME_LINES[v]);
-                })}
-              />
-            </Field>
-            <Field label="بتحصل قد إيه؟">
-              <FrequencyScale
-                value={frequency}
-                onPick={tap((v: number) => {
-                  setFrequency(v);
-                  setLine(FREQUENCY_LINES[v]);
-                })}
-              />
-            </Field>
-            <Footer>
-              <Back onClick={back} />
-              <Primary
-                onClick={() => go("story")}
-                disabled={painScore === null || !timeWasted || !frequency}
-              >
-                التالي
-              </Primary>
-            </Footer>
-          </>
-        )}
-
-        {step === "story" && (
-          <>
-            <label htmlFor="story" className="text-lg font-semibold">
-              إيه اللي بيحصل بالظبط؟
-            </label>
-            <textarea
-              id="story"
-              autoFocus
-              rows={4}
-              maxLength={PAIN_MAX}
-              value={painPoint}
-              onChange={(e) => setPainPoint(e.target.value)}
-              placeholder={STORY_PLACEHOLDERS[category] ?? STORY_PLACEHOLDERS["حاجة تانية"]}
-              className="mt-3 w-full resize-none rounded-xl border border-line bg-paper/60 p-4 leading-7 shadow-[inset_0_1px_2px_rgba(26,26,26,0.04)] outline-none transition-colors placeholder:text-muted/70 focus:border-accent focus:bg-white"
-            />
-            <div className="mt-1.5 flex items-center justify-between text-xs text-muted">
-              <span>
-                {storyLength < PAIN_MIN
-                  ? `جملة واحدة على الأقل (${ar(PAIN_MIN)} حروف أو أكتر)`
-                  : "تمام كده."}
-              </span>
-              <span className="tabular-nums">
-                {ar(painPoint.length)} / {ar(PAIN_MAX)}
-              </span>
-            </div>
-
-            <label htmlFor="university" className="mt-4 block text-sm">
-              الجامعة <span className="text-muted">(اختياري)</span>
-            </label>
-            <input
-              id="university"
-              type="text"
-              maxLength={UNIVERSITY_MAX}
-              value={university}
-              onChange={(e) => setUniversity(e.target.value)}
-              placeholder="مثلاً: جامعة القاهرة"
-              className="mt-2 h-12 w-full rounded-xl border border-line bg-paper/60 px-4 outline-none transition-colors placeholder:text-muted/70 focus:border-accent focus:bg-white"
-            />
-
-            {/* Honeypot: hidden from people, bots tend to fill it */}
-            <input
-              type="text"
-              name="website"
-              tabIndex={-1}
-              autoComplete="off"
-              aria-hidden="true"
-              value={website}
-              onChange={(e) => setWebsite(e.target.value)}
-              className="absolute -left-[9999px] h-0 w-0 opacity-0"
-            />
-
-            {error && (
-              <p
-                role="alert"
-                className="mt-4 rounded-xl border border-danger/30 bg-danger/5 p-3 text-sm text-danger"
-              >
-                {error}
+        <div key={step} className={`${anim} px-5 pb-5 pt-5`}>
+          {step === "intro" && (
+            <>
+              <h1 className="text-2xl font-semibold leading-10">
+                إيه أكتر حاجة مضايقاك في الجامعة؟
+              </h1>
+              <p className="mt-2 text-pretty leading-8 text-muted">
+                كام سؤال على السريع، وفي الآخر سطرين تحكي فيهم اللي بيحصل.
               </p>
-            )}
+              <ul className="mt-4 flex flex-wrap gap-2 text-xs text-muted">
+                {["٤ خطوات", "أقل من دقيقة", "من غير اسم"].map((t) => (
+                  <li key={t} className="rounded-full border border-line bg-paper px-3 py-1">
+                    {t}
+                  </li>
+                ))}
+              </ul>
+              <Footer>
+                <Primary onClick={() => go("profile")}>يلا نبدأ</Primary>
+              </Footer>
+            </>
+          )}
 
-            <Footer>
-              <Back onClick={back} />
-              <Primary onClick={submit} disabled={storyLength < PAIN_MIN || loading}>
-                {loading ? "بنبعت..." : "ابعت"}
-              </Primary>
-            </Footer>
-          </>
-        )}
+          {step === "profile" && (
+            <>
+              <Field label="عندك كام سنة؟">
+                <Pills options={AGE_RANGES} value={ageRange} onPick={tap(setAgeRange)} isolate />
+              </Field>
+              <Field label="في سنة كام؟">
+                <Pills
+                  options={ACADEMIC_YEARS}
+                  value={academicYear}
+                  onPick={tap((v: string) => {
+                    setAcademicYear(v);
+                    setLine(YEAR_LINES[v]);
+                  })}
+                />
+              </Field>
+              <Field label="كليتك إيه؟">
+                <Pills options={FACULTY_TYPES} value={facultyType} onPick={tap(setFacultyType)} />
+              </Field>
+              <Footer>
+                <Back onClick={back} />
+                <Primary
+                  onClick={() => go("category")}
+                  disabled={!ageRange || !academicYear || !facultyType}
+                >
+                  كمّل
+                </Primary>
+              </Footer>
+            </>
+          )}
 
-        {step === "done" && (
-          <>
-            <h1 className="text-2xl font-semibold leading-10">كل ملاحظة بتتقري.</h1>
-            <p className="mt-2 leading-8 text-muted">
-              لو تعرف حد في الكلية عنده حاجة بتضايقه هو كمان، ابعتله اللينك.
-            </p>
-            <Footer stacked>
-              <Primary onClick={copyLink}>
-                {copied ? "اتنسخ اللينك" : "انسخ اللينك عشان تشاركه"}
-              </Primary>
+          {step === "category" && (
+            <>
+              <h2 id="category-title" className="text-lg font-semibold">
+                إيه اللي مضايقك؟
+              </h2>
+              <p className="mb-4 mt-1 text-sm text-muted">اختار واحدة أو أكتر.</p>
+              <CategoryCards selected={categories} onToggle={tap(toggleCategory)} />
+              <Footer>
+                <Back onClick={back} />
+                <Primary onClick={() => go("impact")} disabled={categories.length === 0}>
+                  كمّل
+                </Primary>
+              </Footer>
+            </>
+          )}
+
+          {step === "impact" && (
+            <>
+              <Field label="بتضايقك قد إيه؟">
+                <PainSlider
+                  value={painScore}
+                  onChange={(v) => {
+                    if (v !== painScore) sound.tick(v);
+                    setPainScore(v);
+                    setLine(painLine(v));
+                  }}
+                />
+              </Field>
+              <Field label="بتضيّع منك كام ساعة في الأسبوع؟">
+                <Pills
+                  options={TIME_WASTED}
+                  value={timeWasted}
+                  onPick={tap((v: string) => {
+                    setTimeWasted(v);
+                    setLine(TIME_LINES[v]);
+                  })}
+                />
+              </Field>
+              <Field label="بتتكرر كل قد إيه؟">
+                <FrequencyScale
+                  value={frequency}
+                  onPick={tap((v: number) => {
+                    setFrequency(v);
+                    setLine(FREQUENCY_LINES[v]);
+                  })}
+                />
+              </Field>
+              <Footer>
+                <Back onClick={back} />
+                <Primary
+                  onClick={() => go("story")}
+                  disabled={painScore === null || !timeWasted || !frequency}
+                >
+                  كمّل
+                </Primary>
+              </Footer>
+            </>
+          )}
+
+          {step === "story" && (
+            <>
+              <label htmlFor="story" className="text-lg font-semibold">
+                إيه اللي بيحصل بالظبط؟
+              </label>
+              <textarea
+                id="story"
+                autoFocus
+                rows={4}
+                maxLength={PAIN_MAX}
+                value={painPoint}
+                onChange={(e) => setPainPoint(e.target.value)}
+                placeholder={storyPlaceholder(categories)}
+                className="mt-3 w-full resize-none rounded-xl border border-line bg-paper/60 p-4 leading-7 shadow-[inset_0_1px_2px_rgba(26,26,26,0.04)] outline-none transition-colors placeholder:text-muted/70 focus:border-accent focus:bg-white"
+              />
+              <div className="mt-1.5 flex items-center justify-between text-xs text-muted">
+                <span>
+                  {storyLength < PAIN_MIN ? "اكتب جملة على الأقل." : "كده تمام."}
+                </span>
+                <span className="tabular-nums">
+                  {ar(painPoint.length)} / {ar(PAIN_MAX)}
+                </span>
+              </div>
+
+              <label htmlFor="university" className="mt-4 block text-sm">
+                جامعتك إيه؟ <span className="text-muted">(مش لازم)</span>
+              </label>
+              <input
+                id="university"
+                type="text"
+                maxLength={UNIVERSITY_MAX}
+                value={university}
+                onChange={(e) => setUniversity(e.target.value)}
+                placeholder="مثلاً: جامعة القاهرة"
+                className="mt-2 h-12 w-full rounded-xl border border-line bg-paper/60 px-4 outline-none transition-colors placeholder:text-muted/70 focus:border-accent focus:bg-white"
+              />
+
+              {/* Honeypot: hidden from people, bots tend to fill it */}
+              <input
+                type="text"
+                name="website"
+                tabIndex={-1}
+                autoComplete="off"
+                aria-hidden="true"
+                value={website}
+                onChange={(e) => setWebsite(e.target.value)}
+                className="absolute -left-[9999px] h-0 w-0 opacity-0"
+              />
+
+              {error && (
+                <p
+                  role="alert"
+                  className="mt-4 rounded-xl border border-danger/30 bg-danger/5 p-3 text-sm text-danger"
+                >
+                  {error}
+                </p>
+              )}
+
+              <Footer>
+                <Back onClick={back} />
+                <Primary onClick={submit} disabled={storyLength < PAIN_MIN || loading}>
+                  {loading ? "بيتبعت..." : "ابعت"}
+                </Primary>
+              </Footer>
+            </>
+          )}
+
+          {step === "done" && (
+            <>
+              <h1 className="text-2xl font-semibold leading-10">اللي كتبته هيتقري.</h1>
+              <p className="mt-2 text-pretty leading-8 text-muted">
+                لو حد من صحابك مضايقه حاجة هو كمان، ابعتله اللينك.
+              </p>
+              <div className="mt-5">
+                <ShareLink onPress={sound.click} />
+              </div>
               <button
                 type="button"
                 onClick={again}
-                className="h-11 rounded-xl text-sm text-muted transition-colors hover:text-ink"
+                className="h-11 w-full rounded-xl text-sm text-muted transition-colors hover:text-ink"
               >
-                عندي مشكلة تانية
+                عندي حاجة تانية أقولها
               </button>
-            </Footer>
-            <p className="sr-only" aria-live="polite">
-              {copied ? "تم نسخ اللينك" : ""}
-            </p>
-          </>
-        )}
+            </>
+          )}
+        </div>
       </div>
-    </div>
+      {step === "done" && (
+        <footer className="mt-auto pt-10 text-center text-[11px] tracking-wide text-muted/60" dir="ltr">
+          <span className="bg-[#f3f0eb] px-2">Campus Notes by Omar Bahaa</span>
+        </footer>
+      )}
+    </>
   );
 }
 
 /* ---------- small pieces ---------- */
 
-const SPRING = "transition-[transform,box-shadow,background-color,border-color,color] duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)]";
-
-function Progress({ index }: { index: number }) {
+/** Always takes up its row (hidden on the intro and final screens) so the header never changes height. */
+function Progress({ step }: { step: Step }) {
+  const index = ORDER.indexOf(step) - 1;
+  const active = index >= 0 && index < STEPS.length;
+  const shown = Math.min(Math.max(index, 0), STEPS.length - 1);
   return (
-    <div className="mt-4 flex items-center gap-3" aria-label={`خطوة ${index + 1} من ${STEPS.length}`}>
+    <div
+      role="img"
+      className={`mt-4 flex items-center gap-3 ${active ? "" : "invisible"}`}
+      aria-label={`خطوة ${ar(shown + 1)} من ${ar(STEPS.length)}`}
+    >
       <div className="flex flex-1 gap-1.5">
         {STEPS.map((s, i) => (
           <span key={s} className="relative h-1 flex-1 overflow-hidden rounded-full bg-line">
@@ -388,14 +392,55 @@ function Progress({ index }: { index: number }) {
         ))}
       </div>
       <span className="text-xs tabular-nums text-muted">
-        {ar(index + 1)} / {ar(STEPS.length)}
+        {ar(shown + 1)} / {ar(STEPS.length)}
       </span>
     </div>
   );
 }
 
-function Title({ children }: { children: React.ReactNode }) {
-  return <h2 className="mb-4 text-lg font-semibold">{children}</h2>;
+/** Multi-select. The tick box has a fixed slot, so selecting never reflows the grid. */
+function CategoryCards({
+  selected,
+  onToggle,
+}: {
+  selected: readonly string[];
+  onToggle: (v: string) => void;
+}) {
+  return (
+    <div className="grid auto-rows-fr grid-cols-2 gap-2.5" role="group" aria-labelledby="category-title">
+      {CATEGORIES.map((c) => {
+        const active = selected.includes(c);
+        return (
+          <button
+            key={c}
+            type="button"
+            role="checkbox"
+            aria-checked={active}
+            onClick={() => onToggle(c)}
+            className={`flex min-h-14 items-center gap-2.5 rounded-xl border px-3 py-2 text-start text-[0.92rem] leading-6 ${SPRING} active:translate-y-[1px] ${
+              active
+                ? "pill-pop border-accent bg-accent-soft font-medium text-accent shadow-[0_2px_0_0_var(--color-accent)] active:shadow-[0_1px_0_0_var(--color-accent)]"
+                : "border-line bg-white text-ink shadow-[0_2px_0_0_var(--color-line)] hover:border-ink/25 active:shadow-[0_1px_0_0_var(--color-line)]"
+            }`}
+          >
+            <span
+              aria-hidden="true"
+              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors ${
+                active ? "border-accent bg-accent text-paper" : "border-ink/20 bg-paper"
+              }`}
+            >
+              {active && (
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M5 12.5l4.5 4.5L19 7.5" />
+                </svg>
+              )}
+            </span>
+            {c}
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -480,7 +525,7 @@ function PainSlider({ value, onChange }: { value: number | null; onChange: (v: n
         </div>
         <div className="flex-1">
           <p className="pain-label mb-1 text-sm font-medium">
-            {touched ? painLabel(shown) : "حرّك المؤشر"}
+            {touched ? painLabel(shown) : "حرّك الدايرة"}
           </p>
           <input
             type="range"
@@ -498,7 +543,7 @@ function PainSlider({ value, onChange }: { value: number | null; onChange: (v: n
           />
           <div className="flex justify-between text-[0.7rem] text-muted">
             <span>خفيفة</span>
-            <span>مش مستحملها</span>
+            <span>جابت آخرها</span>
           </div>
         </div>
       </div>
@@ -532,48 +577,13 @@ function FrequencyScale({ value, onPick }: { value: number | null; onPick: (v: n
         })}
       </div>
       <div className="mt-1.5 flex justify-between text-[0.7rem] text-muted">
-        <span>نادراً</span>
+        <span>كل فين وفين</span>
         <span>كل يوم</span>
       </div>
     </div>
   );
 }
 
-function Footer({ children, stacked }: { children: React.ReactNode; stacked?: boolean }) {
-  return (
-    <div className={`mt-6 flex gap-3 ${stacked ? "flex-col" : "items-center"}`}>{children}</div>
-  );
-}
-
-function Primary({
-  children,
-  onClick,
-  disabled,
-}: {
-  children: React.ReactNode;
-  onClick: () => void;
-  disabled?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className={`h-12 flex-1 rounded-xl bg-ink px-5 text-[0.95rem] font-medium text-paper shadow-[0_3px_0_0_#000] ${SPRING} hover:-translate-y-[1px] hover:shadow-[0_4px_0_0_#000] active:translate-y-[2px] active:shadow-[0_1px_0_0_#000] disabled:pointer-events-none disabled:opacity-25 disabled:shadow-none`}
-    >
-      {children}
-    </button>
-  );
-}
-
-function Back({ onClick }: { onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`h-12 rounded-xl border border-line bg-white px-5 text-sm text-muted shadow-[0_3px_0_0_var(--color-line)] ${SPRING} hover:text-ink active:translate-y-[2px] active:shadow-[0_1px_0_0_var(--color-line)]`}
-    >
-      رجوع
-    </button>
-  );
+function Footer({ children }: { children: React.ReactNode }) {
+  return <div className="mt-6 flex items-center gap-3">{children}</div>;
 }
