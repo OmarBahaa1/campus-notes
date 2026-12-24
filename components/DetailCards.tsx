@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { NOTE_HINT, NOTE_PLACEHOLDER, NOTE_PROMPT } from "@/lib/host";
+import { NOTE_HINT, NOTE_PLACEHOLDERS, NOTE_PROMPT } from "@/lib/host";
 import { EMPTY_DETAIL, NOTE_MAX, REASONS, isNoteOk, type Detail } from "@/lib/options";
 import { SPRING } from "./Buttons";
 
@@ -141,7 +141,7 @@ export default function DetailCards({
                     aria-required="true"
                     aria-invalid={hint}
                     aria-describedby={`detail-hint-${i}`}
-                    placeholder={NOTE_PLACEHOLDER}
+                    placeholder={NOTE_PLACEHOLDERS[problem]}
                     className="mt-2 block w-full resize-none rounded-lg border border-line bg-paper/60 px-3 py-2 text-base leading-7 outline-none transition-colors placeholder:text-[0.9rem] placeholder:text-muted/80 focus:border-accent focus:bg-white"
                   />
                   <p
