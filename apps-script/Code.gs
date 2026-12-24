@@ -53,8 +53,62 @@ function doPost(e) {
   }
 }
 
-function doGet() {
-  return jsonOut({ ok: true, status: "Campus Notes webhook is running" });
+// Without parameters: a status check. With action=read: every row, for the /admin dashboard.
+function doGet(e) {
+  var params = (e && e.parameter) || {};
+  if (params.action !== "read") {
+    return jsonOut({ ok: true, status: "Campus Notes webhook is running" });
+  }
+  try {
+    if (!isSignedRead(params)) {
+      return jsonOut({ ok: false, error: "unauthorized" });
+    }
+    return jsonOut(readRows());
+  } catch (err) {
+    return jsonOut({ ok: false, error: String(err) });
+  }
+}
+
+// The site signs each read with ADMIN_DASHBOARD_KEY, which must also be saved in
+// Project Settings > Script Properties. A signature stops working after 5 minutes.
+function isSignedRead(params) {
+  var key = PropertiesService.getScriptProperties().getProperty("ADMIN_DASHBOARD_KEY");
+  key = key ? key.trim() : "";
+  var ts = String(params.ts || "");
+  var sig = String(params.sig || "");
+  if (!key || !ts || !(Math.abs(Date.now() - Number(ts)) < 5 * 60 * 1000)) {
+    return false;
+  }
+  var bytes = Utilities.computeHmacSha256Signature("read:" + ts, key, Utilities.Charset.UTF_8);
+  var expected = "";
+  for (var i = 0; i < bytes.length; i++) {
+    expected += ("0" + (bytes[i] & 0xff).toString(16)).slice(-2);
+  }
+  var diff = expected.length ^ sig.length;
+  for (var j = 0; j < expected.length; j++) {
+    diff |= expected.charCodeAt(j) ^ sig.charCodeAt(j);
+  }
+  return diff === 0;
+}
+
+// Read-only: never creates or changes the tab. "row" is the sheet's own row number.
+function readRows() {
+  var columns = ["row"];
+  for (var i = 0; i < COLUMNS.length; i++) {
+    columns.push(COLUMNS[i][0]);
+  }
+  var rows = [];
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAME);
+  var count = sheet ? sheet.getLastRow() - 1 : 0;
+  if (count > 0) {
+    var values = sheet.getRange(2, 1, count, COLUMNS.length).getValues();
+    for (var r = 0; r < values.length; r++) {
+      if (values[r].join("") !== "") {
+        rows.push([r + 2].concat(values[r])); // dates become ISO text in the JSON
+      }
+    }
+  }
+  return { ok: true, columns: columns, rows: rows };
 }
 
 function getSheet() {

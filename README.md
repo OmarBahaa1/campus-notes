@@ -102,8 +102,62 @@ function doPost(e) {
   }
 }
 
-function doGet() {
-  return jsonOut({ ok: true, status: "Campus Notes webhook is running" });
+// Without parameters: a status check. With action=read: every row, for the /admin dashboard.
+function doGet(e) {
+  var params = (e && e.parameter) || {};
+  if (params.action !== "read") {
+    return jsonOut({ ok: true, status: "Campus Notes webhook is running" });
+  }
+  try {
+    if (!isSignedRead(params)) {
+      return jsonOut({ ok: false, error: "unauthorized" });
+    }
+    return jsonOut(readRows());
+  } catch (err) {
+    return jsonOut({ ok: false, error: String(err) });
+  }
+}
+
+// The site signs each read with ADMIN_DASHBOARD_KEY, which must also be saved in
+// Project Settings > Script Properties. A signature stops working after 5 minutes.
+function isSignedRead(params) {
+  var key = PropertiesService.getScriptProperties().getProperty("ADMIN_DASHBOARD_KEY");
+  key = key ? key.trim() : "";
+  var ts = String(params.ts || "");
+  var sig = String(params.sig || "");
+  if (!key || !ts || !(Math.abs(Date.now() - Number(ts)) < 5 * 60 * 1000)) {
+    return false;
+  }
+  var bytes = Utilities.computeHmacSha256Signature("read:" + ts, key, Utilities.Charset.UTF_8);
+  var expected = "";
+  for (var i = 0; i < bytes.length; i++) {
+    expected += ("0" + (bytes[i] & 0xff).toString(16)).slice(-2);
+  }
+  var diff = expected.length ^ sig.length;
+  for (var j = 0; j < expected.length; j++) {
+    diff |= expected.charCodeAt(j) ^ sig.charCodeAt(j);
+  }
+  return diff === 0;
+}
+
+// Read-only: never creates or changes the tab. "row" is the sheet's own row number.
+function readRows() {
+  var columns = ["row"];
+  for (var i = 0; i < COLUMNS.length; i++) {
+    columns.push(COLUMNS[i][0]);
+  }
+  var rows = [];
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAME);
+  var count = sheet ? sheet.getLastRow() - 1 : 0;
+  if (count > 0) {
+    var values = sheet.getRange(2, 1, count, COLUMNS.length).getValues();
+    for (var r = 0; r < values.length; r++) {
+      if (values[r].join("") !== "") {
+        rows.push([r + 2].concat(values[r])); // dates become ISO text in the JSON
+      }
+    }
+  }
+  return { ok: true, columns: columns, rows: rows };
 }
 
 function getSheet() {
@@ -141,9 +195,20 @@ function jsonOut(obj) {
 }
 ```
 
+## Admin dashboard (`/admin`)
+
+A private page with live totals, charts, searchable student notes and CSV export. It reads the **Check-ins** tab through the same Apps Script URL, on the server only, and refreshes every 30 seconds while the tab is visible.
+
+1. Pick a long random key, e.g. `node -e "console.log(require('crypto').randomBytes(24).toString('base64url'))"`. This is also the `/admin` password.
+2. Set it as `ADMIN_DASHBOARD_KEY` in `.env.local` and in the host's environment variables.
+3. In the Apps Script editor: **Project Settings → Script Properties → Add script property**, name `ADMIN_DASHBOARD_KEY`, same value.
+4. Paste the current `apps-script/Code.gs`, then **Deploy → Manage deployments → Edit → Version: New version → Deploy**. The URL stays the same.
+
+Signing in sets an HTTP-only cookie for 7 days. Changing the key signs every session out; change it in all the places above.
+
 ## Deploy
 
-Works on any Next.js host (e.g. Vercel). Set `GOOGLE_SHEET_WEBHOOK_URL` in the host's environment variables.
+Works on any Next.js host (e.g. Vercel). Set `GOOGLE_SHEET_WEBHOOK_URL` and `ADMIN_DASHBOARD_KEY` in the host's environment variables.
 
 ## Data collected
 
@@ -162,7 +227,7 @@ One row per check-in, in this column order:
 | `frequency` | Whole number 1–5 (1 = نادراً, 5 = كل يوم) |
 | `pain_point` | One line per problem: `[problem: reason, reason \| "note"]`. Reasons are optional and come from `REASONS` in `lib/options.ts`; a note of 10–300 chars is required for every problem. Older rows may have no note, or be plain free text |
 
-The API rejects any value not in these lists. No names, emails, IPs, cookies, or analytics are collected.
+The API rejects any value not in these lists. No names, emails, IPs, cookies, or analytics are collected. The only cookie is the admin's own session on `/admin`.
 
 ## Project structure
 
@@ -172,6 +237,8 @@ app/
   page.tsx            Page shell
   globals.css         Color tokens, step transitions, slider styles
   api/submit/route.ts Validation + forward to Google Sheets
+  admin/              Password-protected dashboard + sign-in/out actions
+  api/admin/responses/route.ts  Signed-in read of the sheet
 apps-script/
   Code.gs             Google Apps Script webhook (paste into your sheet)
 components/
@@ -180,7 +247,9 @@ components/
   ShareLink.tsx       Link box + copy button on the final screen
   DetailCards.tsx     Per-problem accordion: quick-tap reasons + required one-line note
   Buttons.tsx         Shared primary/back buttons
+  admin/              Dashboard, charts, notes feed, password prompt
 lib/
+  admin/              Session cookie, sheet reader, stats, filters, CSV
   options.ts          All answer options, reasons, limits, pain-score labels
   host.ts             The host's lines and the note prompt, example and hint
   clipboard.ts        Copy with a fallback for in-app browsers
