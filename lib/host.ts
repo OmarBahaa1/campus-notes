@@ -41,7 +41,7 @@ export function categoryLine(picked: readonly string[]): string {
 }
 
 const IMPACT_MANY = "احسبهم كلهم على بعض.";
-const STORY_MANY = "افتح كل واحدة وعلّم على اللي بيحصل.";
+const STORY_MANY = "افتح كل واحدة واكتب سطر عن اللي حصل.";
 
 /** The impact and story steps cover all ticked problems at once; say so. */
 export function impactLine(count: number): string {
@@ -51,15 +51,10 @@ export function storyLine(count: number): string {
   return count > 1 ? STORY_MANY : HOST_DEFAULT.story;
 }
 
-/** Optional-note placeholder per problem: ask about the last time it happened. */
-export const NOTE_PROMPTS: Record<string, string> = {
-  "الدراسة والمذاكرة": "آخر مرة قعدت تذاكر، إيه اللي وقّفك؟",
-  "الشؤون والإجراءات": "آخر مرة رحت الشؤون، كنت عايز إيه وحصل إيه؟",
-  "المواصلات": "آخر مرة اتأخرت بسبب الطريق، حصل إيه؟",
-  "التيمات والمشاريع": "آخر مشروع اشتغلتوا عليه، إيه اللي عطّلكم؟",
-  "الجداول والدكاترة": "آخر محاضرة اتلغت أو اتنقلت، عرفت إزاي؟",
-  "حاجة تانية": "إيه آخر موقف خلّاك تقول «أنا زهقت»؟",
-};
+/** The required one-line follow-up under each problem's chips. */
+export const NOTE_PROMPT = "إيه أكتر موقف ضايقك في الموضوع ده؟ (سطر واحد بس)";
+export const NOTE_PLACEHOLDER = "مثال: الدكتور بيلغي المحاضرة بعد ما أكون وصلت...";
+export const NOTE_HINT = "اكتب بس جملة بسيطة عشان نفهم المشكلة أكتر";
 
 const PAIN_LINES = {
   high: "لا، كده معاك حق تتضايق.",

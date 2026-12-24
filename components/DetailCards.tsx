@@ -1,18 +1,22 @@
-import { useRef } from "react";
-import { NOTE_PROMPTS } from "@/lib/host";
-import { EMPTY_DETAIL, NOTE_MAX, REASONS, type Detail } from "@/lib/options";
+import { useRef, useState } from "react";
+import { NOTE_HINT, NOTE_PLACEHOLDER, NOTE_PROMPT } from "@/lib/host";
+import { EMPTY_DETAIL, NOTE_MAX, REASONS, isNoteOk, type Detail } from "@/lib/options";
 import { SPRING } from "./Buttons";
 
 const EXPAND_MS = 260; // keep in sync with .detail-panel in globals.css
 
+export const noteId = (index: number) => `detail-note-${index}`;
+
 /**
  * One card per picked problem, exactly one open. Every panel has the same height
- * (four equal chips + a two-line note), so switching cards never moves what's below.
+ * (four equal chips + the question + a two-line note + a reserved hint line), so
+ * neither switching cards nor showing the hint moves what's below.
  */
 export default function DetailCards({
   problems,
   open,
   details,
+  showMissing,
   onOpen,
   onToggleReason,
   onNote,
@@ -20,11 +24,15 @@ export default function DetailCards({
   problems: readonly string[];
   open: string;
   details: Record<string, Detail>;
+  /** Set after a send attempt: also hint on notes that were never touched. */
+  showMissing: boolean;
   onOpen: (problem: string) => void;
   onToggleReason: (problem: string, reason: string) => void;
   onNote: (problem: string, note: string) => void;
 }) {
   const list = useRef<HTMLDivElement>(null);
+  // Notes left once with something in them; no nagging while the first words are typed.
+  const [left, setLeft] = useState<readonly string[]>([]);
 
   function openCard(problem: string, index: number) {
     if (problem === open) return;
@@ -44,6 +52,8 @@ export default function DetailCards({
       {problems.map((problem, i) => {
         const active = problem === open;
         const { reasons, note } = details[problem] ?? EMPTY_DETAIL;
+        const done = isNoteOk(note);
+        const hint = !done && (showMissing || (left.includes(problem) && note.trim() !== ""));
         const summary = [...reasons, note.trim()].filter(Boolean).join("، ");
         return (
           <section
@@ -63,7 +73,7 @@ export default function DetailCards({
               >
                 <span
                   aria-hidden="true"
-                  className={`h-2 w-2 shrink-0 rounded-full transition-colors ${summary ? "bg-accent" : "bg-ink/15"}`}
+                  className={`h-2 w-2 shrink-0 rounded-full transition-colors ${done ? "bg-accent" : "bg-ink/15"}`}
                 />
                 <span className="shrink-0 text-[0.95rem] font-medium">{problem}</span>
                 <span className="min-w-0 flex-1 truncate text-xs text-muted">
@@ -117,16 +127,30 @@ export default function DetailCards({
                       );
                     })}
                   </div>
+                  <label htmlFor={noteId(i)} className="mt-4 block text-sm font-medium leading-6">
+                    {NOTE_PROMPT}
+                  </label>
                   {/* 16px text so iOS doesn't zoom in on focus */}
                   <textarea
+                    id={noteId(i)}
                     rows={2}
                     maxLength={NOTE_MAX}
                     value={note}
                     onChange={(e) => onNote(problem, e.target.value)}
-                    aria-label={`${problem}: ${NOTE_PROMPTS[problem]} (مش لازم)`}
-                    placeholder={NOTE_PROMPTS[problem]}
-                    className="mt-3 block w-full resize-none rounded-lg border border-line bg-paper/60 px-3 py-2 text-base leading-7 outline-none transition-colors placeholder:text-[0.9rem] placeholder:text-muted/80 focus:border-accent focus:bg-white"
+                    onBlur={() => setLeft((all) => (all.includes(problem) ? all : [...all, problem]))}
+                    aria-required="true"
+                    aria-invalid={hint}
+                    aria-describedby={`detail-hint-${i}`}
+                    placeholder={NOTE_PLACEHOLDER}
+                    className="mt-2 block w-full resize-none rounded-lg border border-line bg-paper/60 px-3 py-2 text-base leading-7 outline-none transition-colors placeholder:text-[0.9rem] placeholder:text-muted/80 focus:border-accent focus:bg-white"
                   />
+                  <p
+                    id={`detail-hint-${i}`}
+                    aria-live="polite"
+                    className="mt-1.5 min-h-5 text-xs leading-5 text-accent"
+                  >
+                    {hint && NOTE_HINT}
+                  </p>
                 </div>
               </div>
             </div>

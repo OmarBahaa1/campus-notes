@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
   ACADEMIC_YEARS,
   AGE_RANGES,
@@ -11,6 +12,7 @@ import {
   IMPACTS,
   UNIVERSITY_MAX,
   isDuration,
+  isNoteOk,
   painLabel,
   type Detail,
 } from "@/lib/options";
@@ -27,7 +29,7 @@ import {
 } from "@/lib/host";
 import { useSound } from "@/lib/useSound";
 import { Back, Primary, SPRING } from "./Buttons";
-import DetailCards from "./DetailCards";
+import DetailCards, { noteId } from "./DetailCards";
 import Host from "./Host";
 import ShareLink from "./ShareLink";
 import type { Mood } from "./HostAvatar";
@@ -74,6 +76,7 @@ export default function CheckIn() {
   const [frequency, setFrequency] = useState<number | null>(null);
   const [details, setDetails] = useState<Record<string, Detail>>({});
   const [openProblem, setOpenProblem] = useState("");
+  const [showMissing, setShowMissing] = useState(false);
   const [university, setUniversity] = useState("");
   const [website, setWebsite] = useState(""); // honeypot
 
@@ -81,9 +84,6 @@ export default function CheckIn() {
   const sending = useRef(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-
-  // Typing is never required: one tapped reason (or one note) anywhere is enough to send.
-  const hasDetail = categories.some((c) => details[c]?.reasons.length || details[c]?.note.trim());
 
   const mood: Mood =
     step === "intro"
@@ -153,8 +153,27 @@ export default function CheckIn() {
     };
   }
 
+  /** Open the first problem still missing its note and put the cursor there. */
+  function showFirstMissing(index: number) {
+    sound.click();
+    // Rendered right away: a closed card can't take focus, and iOS only opens the
+    // keyboard when focus happens inside the tap itself.
+    flushSync(() => {
+      setShowMissing(true);
+      setOpenProblem(categories[index]);
+    });
+    const note = document.getElementById(noteId(index));
+    note?.focus({ preventScroll: true });
+    setTimeout(() => reveal(note), 280); // once the card has finished opening
+  }
+
   async function submit() {
-    if (!hasDetail || sending.current) return;
+    if (sending.current) return;
+    const missing = categories.findIndex((c) => !isNoteOk(details[c]?.note ?? ""));
+    if (missing !== -1) {
+      showFirstMissing(missing);
+      return;
+    }
     sending.current = true;
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), SEND_TIMEOUT_MS);
@@ -202,6 +221,7 @@ export default function CheckIn() {
     setFrequency(null);
     setDetails({});
     setOpenProblem("");
+    setShowMissing(false);
     go("category", AGAIN_LINE);
   }
 
@@ -222,7 +242,7 @@ export default function CheckIn() {
                 إيه أكتر حاجة مضايقاك في الجامعة؟
               </h1>
               <p className="mt-2 text-pretty leading-8 text-muted">
-                كله اختيارات على السريع، ولو حابب تحكي أكتر فيه مكان.
+                اختيارات على السريع، وسطر واحد منك عن اللي بيحصل.
               </p>
               <ul className="mt-4 flex flex-wrap gap-2 text-xs text-muted">
                 {["أقل من دقيقة", "من غير اسم", "من غير تسجيل"].map((t) => (
@@ -323,12 +343,13 @@ export default function CheckIn() {
             <>
               <h2 className="text-lg font-semibold">إيه اللي بيحصل بالظبط؟</h2>
               <p className="mb-4 mt-1 text-sm text-muted">
-                علّم على حاجة واحدة على الأقل. الكتابة مش لازم.
+                علّم على اللي ينطبق عليك، واكتب سطر واحد عن اللي حصل.
               </p>
               <DetailCards
                 problems={categories}
                 open={categories.includes(openProblem) ? openProblem : categories[0]}
                 details={details}
+                showMissing={showMissing}
                 onOpen={tap(setOpenProblem)}
                 onToggleReason={(problem, reason) => {
                   sound.click();
@@ -375,7 +396,7 @@ export default function CheckIn() {
 
               <Footer>
                 <Back onClick={back} disabled={loading} />
-                <Primary onClick={submit} disabled={!hasDetail || loading}>
+                <Primary onClick={submit} disabled={loading}>
                   {loading ? (
                     <span className="flex items-center justify-center gap-2.5" role="status">
                       <span

@@ -6,13 +6,15 @@ import {
   IMPACTS,
   LEGACY_TIME_WASTED,
   LIST_SEPARATOR,
-  NOTE_MAX,
   PAIN_MAX,
   PAIN_MIN,
   REASONS,
   UNIVERSITY_MAX,
+  cleanNote,
   isDuration,
+  isNoteOk,
 } from "@/lib/options";
+import { NOTE_HINT } from "@/lib/host";
 
 const bad = (error: string, status = 400) => Response.json({ ok: false, error }, { status });
 
@@ -40,14 +42,13 @@ function impactCell(v: unknown): string {
 /**
  * Per-problem details as one readable cell, one line per picked problem:
  *   [المواصلات: الطريق زحمة, بوصل متأخر | "note"]
- * Notes lose line breaks and double quotes so the format stays easy to parse.
+ * Reasons are optional; the note is required for every picked problem.
  * Returns null if the shape is wrong or a reason isn't on that problem's list,
- * and "" if nothing was tapped or written for any problem.
+ * and "" if any picked problem's note is missing or too short.
  */
 function detailsCell(v: unknown, category: string): string | null {
   if (!Array.isArray(v)) return null;
   const lines = new Map<string, string>();
-  let answered = false;
   const picked = category.split(LIST_SEPARATOR);
   for (const d of v as unknown[]) {
     if (!d || typeof d !== "object") return null;
@@ -55,11 +56,11 @@ function detailsCell(v: unknown, category: string): string | null {
     if (typeof name !== "string" || !picked.includes(name) || !Array.isArray(reasons)) return null;
     if (!reasons.every((r) => REASONS[name].includes(r))) return null;
     const tapped = REASONS[name].filter((r) => reasons.includes(r)).join(", ");
-    const text = str(note).slice(0, NOTE_MAX).replace(/\s+/g, " ").replace(/"/g, "'");
-    if (tapped || text) answered = true;
-    lines.set(name, `[${name}${tapped && `: ${tapped}`}${text && ` | "${text}"`}]`);
+    const text = str(note);
+    if (!isNoteOk(text)) return "";
+    lines.set(name, `[${name}${tapped && `: ${tapped}`} | "${cleanNote(text)}"]`);
   }
-  return answered ? picked.map((c) => lines.get(c) ?? `[${c}]`).join("\n") : "";
+  return picked.every((c) => lines.has(c)) ? picked.map((c) => lines.get(c)).join("\n") : "";
 }
 
 export async function POST(request: Request) {
@@ -99,7 +100,7 @@ export async function POST(request: Request) {
   if (body.details !== undefined) {
     const cell = detailsCell(body.details, category);
     if (cell === null) return bad("فيه حاجة وصلت غلط. جرّب تاني.");
-    if (!cell) return bad("علّم على حاجة واحدة على الأقل من اللي بيحصل.");
+    if (!cell) return bad(`${NOTE_HINT}.`);
     pain_point = cell;
   } else {
     // A tab opened before per-problem details shipped sends one free-text answer.

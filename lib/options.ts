@@ -40,7 +40,15 @@ export const REASONS: Record<string, readonly string[]> = {
 
 export type Detail = { reasons: string[]; note: string };
 export const EMPTY_DETAIL: Detail = { reasons: [], note: "" };
+export const NOTE_MIN = 10;
 export const NOTE_MAX = 300;
+
+/** A note as it's saved: one line, no double quotes, so the sheet cell stays easy to parse. */
+export const cleanNote = (note: string) =>
+  note.trim().replace(/\s+/g, " ").replace(/"/g, "'").slice(0, NOTE_MAX);
+
+/** Every picked problem needs a note this long. Checked in the form and again by the API. */
+export const isNoteOk = (note: string) => cleanNote(note).length >= NOTE_MIN;
 
 /** How long it takes: only one of these can be true at a time. */
 export const DURATIONS = [

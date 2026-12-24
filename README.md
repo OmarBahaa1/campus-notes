@@ -160,7 +160,7 @@ One row per check-in, in this column order:
 | `pain_score` | Whole number 1–10 |
 | `time_wasted_hours` | At most one of: أقل من ساعة في اليوم · من ساعة لـ 3 ساعات في اليوم · بيضيع نص اليوم أو أكتر; plus any of: مش وقت بس — بيسحب طاقتي وأعصابي · مأثر على مذاكرتي ودرجاتي. Joined with `, `. Older rows hold hours per **week** |
 | `frequency` | Whole number 1–5 (1 = نادراً, 5 = كل يوم) |
-| `pain_point` | One line per problem: `[problem: reason, reason \| "optional note"]`. Reasons come from `REASONS` in `lib/options.ts`; notes are max 300 chars. Older rows are plain free text |
+| `pain_point` | One line per problem: `[problem: reason, reason \| "note"]`. Reasons are optional and come from `REASONS` in `lib/options.ts`; a note of 10–300 chars is required for every problem. Older rows may have no note, or be plain free text |
 
 The API rejects any value not in these lists. No names, emails, IPs, cookies, or analytics are collected.
 
@@ -178,10 +178,10 @@ components/
   CheckIn.tsx         Intro → 4 steps → confirmation
   Host.tsx            The "host" line at the top of the card (fixed-height bubble)
   ShareLink.tsx       Link box + copy button on the final screen
-  DetailCards.tsx     Per-problem accordion: quick-tap reasons + optional note
+  DetailCards.tsx     Per-problem accordion: quick-tap reasons + required one-line note
   Buttons.tsx         Shared primary/back buttons
 lib/
   options.ts          All answer options, reasons, limits, pain-score labels
-  host.ts             The host's lines and note prompts
+  host.ts             The host's lines and the note prompt, example and hint
   clipboard.ts        Copy with a fallback for in-app browsers
 ```
